@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MPI Kebugaran Jasmani</title>
+<style>
+  /* ====== KONFIGURASI WARNA (boleh diubah sesuai tema materi) ====== */
+  :root {
+    --primary: #2563EB; 
+    --primary-tua: #1E3A8A;
+    --accent: #22C55E;
+    --accent-tua: #15803D;
+    --tinta: #0F172A;
+    --krem: #FFFFFF;
+    --krem-2: #F0FDF4; 
+    --garis: #DBEAFE;
+    --hijau: #4ADE80;
+    --hijau-tua: #16A34A;
+    --salah: #E74C3C; 
+    --biru-muda: #EFF6FF;
+    --bayang: 0 16px 32px rgba(37, 99, 235, 0.15);
+    --bayang-kecil: 0 8px 20px rgba(0, 0, 0, 0.08);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: #DFE6E9; overflow: hidden;
+    font-family: 'Nunito', 'Segoe UI', Tahoma, system-ui, sans-serif;
+    color: var(--tinta); touch-action: manipulation;
+  }
+  #viewport { position: fixed; inset: 0; overflow: hidden; }
+  #stage {
+    position: absolute; top: 0; left: 0; width: 1280px; height: 720px;
+    transform-origin: top left; background: var(--krem-2);
+    overflow: hidden; user-select: none; border-radius: 20px;
+  }
+  .screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+  .screen.active { display: flex; animation: fade .4s cubic-bezier(0.4, 0, 0.2, 1); }
+  @keyframes fade { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: none; } }
+  .bg { position: absolute; inset: 0; background-size: cover; background-position: center; z-index: 0; }
+  .bg:not(:has(img)) { background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%); }
+  .bg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.8; }
+  /* ====== Topbar & Navbar ====== */
+  .topbar {
+    position: relative; z-index: 5; height: 80px; flex: 0 0 80px;
+    display: flex; align-items: center; gap: 14px; padding: 0 30px;
+    background: #FFFFFF; border-bottom: 2px solid var(--garis);
+    border-radius: 0 0 40px 40px; box-shadow: var(--bayang-kecil);
+  }
+  .topbar .judul-bar { font-weight: 800; font-size: 22px; color: var(--primary-tua); }
+  .topbar .judul-bar small { display: block; font-weight: 600; font-size: 14px; opacity: 0.7; }
+  .spacer { flex: 1; }
+  .progress-wrap { display: flex; align-items: center; gap: 12px; color: var(--primary-tua); }
+  .progress-track { width: 200px; height: 16px; border-radius: 99px; background: #E2E8F0; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-tua)); transition: width .5s ease; }
+  .progress-label { font-size: 14px; font-weight: 800; }
+  .skor-badge {
+    background: #FFF9E6; border: 3px solid #F1C40F; padding: 6px 18px;
+    border-radius: 99px; font-weight: 900; font-size: 18px; color: #856404;
+    display: flex; align-items: center; gap: 8px; box-shadow: var(--bayang-kecil);
+  }
+  .icon-btn {
+    width: 50px; height: 50px; border: none; border-radius: 50%; cursor: pointer;
+    background: var(--krem-2); color: var(--primary); font-size: 22px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; transition: all .2s; box-shadow: var(--bayang-kecil);
+  }
+  .icon-btn:active { transform: scale(.9); }
+  .content { position: relative; z-index: 4; flex: 1; padding: 30px 40px; overflow: hidden; display: flex; flex-direction: column; }
+  .center-col { display: flex; flex-direction: column; height: 100%; min-height: 0; justify-content: center; }
+  .navbar {
+    position: relative; z-index: 5; height: 90px; flex: 0 0 90px; display: flex; align-items: center; justify-content: space-between; padding: 0 30px;
+    background: #FFFFFF; border-top: 2px solid var(--garis); border-radius: 40px 40px 0 0; box-shadow: 0 -8px 20px rgba(0,0,0,0.03);
+  }
+  .nav-btn {
+    min-width: 190px; height: 56px; padding: 0 30px; border: none; border-radius: 99px; cursor: pointer; font-size: 18px; font-weight: 800; color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-shadow: var(--bayang-kecil); transition: all .2s;
+  }
+  .nav-btn:active { transform: translateY(2px) scale(.98); }
+  .nav-btn[disabled] { opacity: .4; cursor: not-allowed; }
+  .nav-back { background: #95A5A6; }
+  .nav-next { background: linear-gradient(135deg, var(--accent), var(--accent-tua)); }
+  .btn { border: none; border-radius: 99px; cursor: pointer; font-weight: 800; color: #fff; box-shadow: var(--bayang-kecil); transition: all .2s; }
+  .btn:active { transform: translateY(2px) scale(.96); }
+  .btn-merah { background: linear-gradient(135deg, var(--salah), #C0392B); }
+  .btn-biru { background: linear-gradient(135deg, #1D3557, #457B9D); }
+  .btn-kuning { background: linear-gradient(135deg, var(--accent), var(--accent-tua)); color: #fff; }
+  /* ====== JUDUL & MENU ====== */
+  #scr-judul .bg::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.22) 50%, rgba(0,0,0,0.55) 100%), linear-gradient(135deg, rgba(37,99,235,0.20) 0%, rgba(21,128,61,0.18) 100%); }
+  #scr-judul .bg img { opacity: 1; z-index: 0; } 
+  .judul-center { position: relative; z-index: 4; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 20px; }
+  .pita { background: #FFFFFF; color: var(--primary-tua); font-weight: 800; padding: 10px 28px; border-radius: 99px; font-size: 16px; box-shadow: var(--bayang-kecil); }
+  .judul-utama { color: #FFFFFF; font-size: 64px; font-weight: 900; line-height: 1.1; margin: 10px 0 0; text-shadow: 0 2px 6px rgba(0,0,0,0.65), 0 8px 24px rgba(0,0,0,0.5); }
+  .judul-sub { color: #F1FAEE; font-size: 26px; font-weight: 700; margin: 0; text-shadow: 0 2px 6px rgba(0,0,0,0.7); }
+  .mulai-btn { margin-top: 24px; height: 80px; padding: 0 60px; font-size: 28px; border-radius: 99px; }
+  .judul-topright { position: absolute; top: 24px; right: 30px; z-index: 6; display: flex; gap: 14px; }
+  .img-deco { width: 170px; height: 170px; filter: drop-shadow(0 10px 15px rgba(255,255,255,0.2)); object-fit: contain; }
+  #scr-menu .bg { background: linear-gradient(180deg, #EFF6FF, #F0FDF4); }
+  .menu-head { position: relative; z-index: 4; text-align: center; padding: 30px 20px 10px; }
+  .menu-head h2 { font-size: 38px; margin: 0; color: var(--primary-tua); font-weight: 900; }
+  .menu-cards { position: relative; z-index: 4; flex: 1; display: flex; gap: 30px; align-items: center; justify-content: center; padding: 20px 40px 40px; }
+  .menu-card {
+    width: 310px; height: 380px; border-radius: 40px; cursor: pointer; color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    box-shadow: 0 15px 35px rgba(37, 99, 235, 0.2); transition: all .3s; padding: 30px; text-align: center; border: 4px solid rgba(255,255,255,0.3);
+  }
+  .menu-card:active { transform: scale(.98); }
+  .menu-card .img-ikon { width: 120px; height: 120px; object-fit: contain; margin-bottom: 10px; filter: drop-shadow(0 8px 10px rgba(0,0,0,0.2)); }
+  .menu-card .mc-judul { font-size: 32px; font-weight: 900; }
+  .menu-card .mc-sub { font-size: 17px; font-weight: 600; background: rgba(0,0,0,0.1); padding: 8px 16px; border-radius: 99px; }
+  .mc-belajar { background: linear-gradient(135deg, #1D3557, #457B9D); }
+  .mc-bermain { background: linear-gradient(135deg, var(--primary), var(--primary-tua)); }
+  .mc-berlatih { background: linear-gradient(135deg, var(--accent), var(--accent-tua)); }
+  /* ====== BELAJAR (SATU FRAME: GAMBAR KIRI + TEKS KANAN) ====== */
+  .belajar-frame { flex:1; display:flex; min-height:0; background:#fff; border-radius:32px; box-shadow:var(--bayang); overflow:hidden; border:3px solid var(--garis); }
+  .belajar-img-sisi { flex:0 0 35%; max-width:35%; background:linear-gradient(160deg,#EFF6FF,#F0FDF4); display:flex; align-items:center; justify-content:center; padding:16px; border-right:3px solid var(--garis); }
+  .belajar-img-sisi img { width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; filter:drop-shadow(0 12px 18px rgba(0,0,0,0.12)); border-radius:16px; }
+  .belajar-teks-sisi { flex:1 1 65%; padding:34px 46px; overflow-y:auto; display:flex; flex-direction:column; gap:18px; }
+  .belajar-teks-sisi h2 { margin:0; font-size:34px; color:var(--primary-tua); font-weight:900; line-height:1.15; }
+  .belajar-intro { background:linear-gradient(135deg,var(--primary),var(--primary-tua)); color:#fff; padding:16px 24px; border-radius:20px; font-size:22px; font-weight:800; line-height:1.3; }
+  .belajar-isi { font-size:21px; line-height:1.6; color:var(--tinta); }
+  .belajar-isi ul { margin:10px 0 0; padding-left:22px; }
+  .belajar-isi li { margin-bottom:8px; }
+  .belajar-isi b { color: var(--primary-tua); }
+  .belajar-kuis { margin-top:auto; padding:18px 20px; background:var(--biru-muda); border:2px dashed var(--primary); border-radius:20px; }
+  .belajar-kuis .bk-tanya { font-weight:800; color:var(--primary-tua); font-size:19px; margin:0 0 12px; }
+  .belajar-kuis .bk-opsi { display:flex; gap:12px; flex-wrap:wrap; }
+  /* ====== SOAL & INTERAKTIF ====== */
+  .akt-instruksi { font-size: 22px; margin: 0 0 20px; background: #fff; padding: 12px 24px; border-radius: 16px; display: inline-block; box-shadow: var(--bayang-kecil); text-align: center; border: 2px solid var(--garis); }
+  .soal { background: #FFFFFF; border-radius: 28px; padding: 24px 30px; font-size: 24px; font-weight: 800; line-height: 1.4; margin-bottom: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); color: var(--primary-tua); border-left: 10px solid var(--primary); }
+  .opsi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .opsi { background: #FFFFFF; border: 3px solid var(--garis); border-radius: 24px; padding: 20px 24px; font-size: 22px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 16px; box-shadow: 0 4px 10px rgba(0,0,0,0.02); transition: all .2s; color: var(--tinta); }
+  .opsi:hover { border-color: var(--primary); background: var(--biru-muda); }
+  .opsi .bul { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; background: var(--garis); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px; color: var(--primary-tua); transition: all .2s; }
+  .opsi:hover .bul { background: var(--primary); color: #fff; }
+  .opsi.benar { border-color: var(--hijau-tua); background: #ECFDF5; color: var(--hijau-tua); }
+  .opsi.benar .bul { background: var(--hijau-tua); color: #fff; }
+  .opsi.salah { border-color: var(--salah); background: #FEF2F2; color: var(--salah); }
+  .opsi.salah .bul { background: var(--salah); color: #fff; }
+  .opsi-kompleks { cursor: pointer; border: 4px solid var(--garis); background: #fff; }
+  .opsi-kompleks.terpilih { border-color: var(--primary); background: var(--biru-muda); }
+  .opsi-kompleks.terpilih .bul { background: var(--primary); color: #fff; }
+  /* ====== TATA LETAK DUA SISI — khusus PG & PG Kompleks (jenjang SMA) ====== */
+  /* Sisi kiri = pertanyaan (+gambar/stimulus opsional), sisi kanan = opsi A–E */
+  .soal-split { display: flex; gap: 26px; flex: 1; min-height: 0; align-items: stretch; }
+  .soal-split .soal-kiri {
+    flex: 0 0 44%; max-width: 44%;
+    background: #FFFFFF; border-radius: 28px; padding: 26px 30px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.05); border-left: 10px solid var(--primary);
+    overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+  }
+  .soal-split .soal-kiri .soal-label { font-size: 14px; font-weight: 900; color: var(--primary); letter-spacing: 2px; text-transform: uppercase; }
+  .soal-split .soal-kiri .soal-teks { font-size: 23px; font-weight: 800; line-height: 1.45; color: var(--primary-tua); }
+  .soal-split .soal-kiri .soal-stimulus { font-size: 18px; font-weight: 600; line-height: 1.6; color: var(--tinta); background: var(--krem-2); border-radius: 16px; padding: 14px 18px; border: 1px solid var(--garis); }
+  .soal-split .soal-kiri .soal-stimulus b { color: var(--primary-tua); }
+  .soal-split .soal-kiri .soal-img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 16px; background: var(--krem-2); padding: 8px; }
+  .soal-split .opsi-kanan { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; justify-content: center; }
+  .soal-split .opsi-list { display: flex; flex-direction: column; gap: 12px; }
+  .soal-split .opsi-kanan .opsi { font-size: 20px; padding: 15px 20px; }
+  .soal-split .opsi-kanan .opsi .bul { width: 40px; height: 40px; flex: 0 0 40px; font-size: 18px; }
+  .soal-split .opsi-kanan .feedback { margin-top: 6px; font-size: 18px; padding: 14px 20px; }
+  .kalimat-drag { font-size: 26px; line-height: 2; font-weight: 700; background: #fff; padding: 30px; border-radius: 28px; box-shadow: var(--bayang-kecil); border: 2px solid var(--garis); }
+  .blank-slot { display: inline-block; min-width: 120px; height: 44px; border-bottom: 4px dashed var(--primary); margin: 0 10px; vertical-align: middle; text-align: center; color: var(--primary-tua); font-weight: 900; cursor: pointer; background: var(--biru-muda); border-radius: 8px 8px 0 0; }
+  .blank-slot.terisi { border-bottom-style: solid; background: #D0EEFF; border-bottom-color: var(--primary-tua); }
+  .word-pool { display: flex; gap: 16px; margin-top: 24px; flex-wrap: wrap; justify-content: center; }
+  .word-btn { background: linear-gradient(135deg, var(--accent), var(--accent-tua)); border: none; padding: 12px 24px; font-size: 22px; font-weight: 800; border-radius: 16px; cursor: pointer; box-shadow: var(--bayang-kecil); transition: transform 0.2s; color: #fff; }
+  .word-btn:active { transform: scale(0.95); }
+  .word-btn.dipakai { opacity: 0; pointer-events: none; }
+  .jodoh-wrap { position: relative; display: flex; gap: 30px; flex: 1; min-height: 0; justify-content: center; z-index: 1; }
+  .jodoh-kol { flex: 1; display: flex; flex-direction: column; gap: 14px; justify-content: center; z-index: 2; }
+  .pair-item { 
+    position: relative; z-index: 2;
+    border: 3px solid var(--garis); background: #fff; border-radius: 24px; 
+    padding: 14px 20px; font-size: 20px; font-weight: 700; cursor: pointer; 
+    display: flex; align-items: center; justify-content: flex-start; gap: 18px; 
+    box-shadow: 0 4px 10px rgba(0,0,0,0.02); min-height: 85px; text-align: left; color: var(--tinta); transition: all 0.2s;
+  }
+  .pair-item:hover { border-color: var(--primary); background: var(--biru-muda); }
+  .pair-item img.img-pair { width: 50px; height: 50px; object-fit: contain; flex-shrink: 0; }
+  .pair-item.sel { border-color: var(--accent); background: #FFF9E6; transform: scale(1.02); box-shadow: var(--bayang-kecil); color: var(--accent-tua); }
+  .pair-item.locked { border-color: var(--hijau-tua); background: #ECFDF5; cursor: default; color: var(--hijau-tua); }
+  .pair-item.salah { border-color: var(--salah); background: #FEF2F2; animation: shake 0.4s; color: var(--salah); }
+  @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-5px);} 75%{transform:translateX(5px);} }
+  @keyframes drawLine { to { stroke-dashoffset: 0; } }
+  .jodoh-line { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: drawLine 0.5s ease-in-out forwards; }
+  .scene-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; flex: 1; }
+  .obj-card { 
+    background: #fff; border: 3px solid var(--garis); border-radius: 28px; 
+    padding: 20px; font-size: 22px; font-weight: 700; cursor: pointer; 
+    display: flex; flex-direction: column; align-items: center; justify-content: center; 
+    gap: 16px; text-align: center; box-shadow: var(--bayang-kecil); transition: all 0.2s; color: var(--tinta);
+  }
+  .obj-card:hover { border-color: var(--primary); background: var(--biru-muda); }
+  .obj-card img.img-obj { width: auto; height: 130px; object-fit: contain; filter: drop-shadow(0 5px 8px rgba(0,0,0,0.1)); }
+  .obj-card.benar { border-color: var(--hijau-tua); background: #ECFDF5; color: var(--hijau-tua); }
+  .obj-card.salah { border-color: var(--salah); background: #FEF2F2; color: var(--salah); }
+  .urut-item { 
+    background: #fff; border: 2px solid var(--garis); border-radius: 24px; padding: 12px 20px; 
+    font-size: 20px; font-weight: 700; display: flex; align-items: center; 
+    gap: 16px; box-shadow: 0 4px 10px rgba(0,0,0,0.02); margin-bottom: 12px; 
+    min-height: 70px; color: var(--tinta);
+  }
+  .urut-item .num { background: var(--primary); color: #fff; border-radius: 50%; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; flex-shrink: 0; }
+  .urut-item > span:nth-child(2) { flex: 1; line-height: 1.3; } 
+  .urut-item .btn-kuning { flex: 0 0 auto; width: 44px; height: 44px; padding: 0; display:flex; align-items:center; justify-content:center; font-size: 18px; } 
+  .bs-grid { display: flex; gap: 24px; }
+  .bs-btn { flex: 1; height: 120px; border-radius: 40px; border: none; font-size: 36px; font-weight: 900; color: #fff; cursor: pointer; box-shadow: var(--bayang-kecil); transition: all 0.2s; }
+  .bs-btn:active { transform: scale(0.95); }
+  .bs-benar { background: linear-gradient(135deg, var(--hijau), var(--hijau-tua)); }
+  .bs-salah { background: linear-gradient(135deg, var(--salah), #C0392B); }
+  .feedback { border-radius: 24px; padding: 18px 24px; font-size: 20px; font-weight: 700; line-height: 1.5; display: none; text-align: center; margin-top: 16px; }
+  .feedback.show { display: block; }
+  .feedback.ok { background: #D1FAE5; border: 3px solid var(--hijau-tua); color: var(--hijau-tua); }
+  .feedback.no { background: #FEE2E2; border: 3px solid var(--salah); color: var(--salah); }
+  /* ====== GAME: KUMPUL (ketuk berwaktu) ====== */
+  .kumpul-hud { display: flex; justify-content: center; gap: 20px; align-items: center; margin-bottom: 14px; }
+  .kumpul-hud .hud-box { background: #fff; padding: 8px 24px; border-radius: 99px; font-weight: 900; font-size: 22px; box-shadow: var(--bayang-kecil); border: 3px solid var(--garis); }
+  .kumpul-hud .hud-time { color: var(--salah); border-color: var(--salah); }
+  .kumpul-hud .hud-coll { color: var(--hijau-tua); border-color: var(--hijau-tua); }
+  .kumpul-area { position: relative; width: 100%; flex: 1; min-height: 0; background: radial-gradient(circle at 50% 40%, #F8FFFB, #EFF6FF); border: 4px dashed var(--accent); border-radius: 28px; overflow: hidden; box-shadow: inset 0 4px 14px rgba(0,0,0,0.04); }
+  .kumpul-flag { position: absolute; width: 92px; cursor: pointer; animation: floatUp 0.25s ease; }
+  .kumpul-flag:active { transform: scale(0.85); }
+  @keyframes floatUp { from { transform: scale(0) rotate(-15deg); } to { transform: scale(1) rotate(0); } }
+  .kumpul-flag img { width: 100%; height: auto; pointer-events: none; filter: drop-shadow(0 5px 8px rgba(0,0,0,0.25)); border-radius: 4px; }
+  /* ====== GAME: SAMBUNG (lanjutkan urutan) ====== */
+  .sambung-lirik { background: linear-gradient(135deg, var(--primary), var(--primary-tua)); color:#fff; padding: 26px 30px; border-radius: 28px; font-size: 28px; font-weight: 800; text-align:center; line-height:1.4; box-shadow: var(--bayang); }
+  .sambung-opsi { display:flex; flex-direction: column; gap: 14px; margin-top: 22px; }
+  .sambung-btn { background:#fff; border: 3px solid var(--garis); border-radius: 20px; padding: 18px 24px; font-size: 23px; font-weight: 700; cursor:pointer; color: var(--tinta); transition: all 0.2s; box-shadow: 0 4px 10px rgba(0,0,0,0.02); }
+  .sambung-btn:hover { border-color: var(--primary); background: var(--biru-muda); }
+  .sambung-btn.benar { border-color: var(--hijau-tua); background:#ECFDF5; color: var(--hijau-tua); }
+  .sambung-btn.salah { border-color: var(--salah); background:#FEF2F2; color: var(--salah); }
+  /* ====== EFEK & MODAL ====== */
+  #efek-salah { position: absolute; inset: 0; z-index: 45; pointer-events: none; background: rgba(231, 76, 60, 0); transition: background 0.6s ease-out; }
+  #efek-salah.nyala { background: rgba(231, 76, 60, 0.4); transition: none; }
+  .confetti { position: absolute; width: 12px; height: 12px; z-index: 45; opacity: 1; pointer-events: none; animation: pop 1.5s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+  @keyframes pop { 0% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0) rotate(720deg); opacity: 0; } }
+  .modal-bg { position: absolute; inset: 0; z-index: 50; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(5px); display: none; align-items: center; justify-content: center; }
+  .modal-bg.show { display: flex; }
+  .modal { width: 800px; max-width: 90%; max-height: 85%; overflow: auto; background: #FFFFFF; border-radius: 40px; padding: 40px; position: relative; box-shadow: 0 25px 50px rgba(0,0,0,0.4); border: 3px solid var(--primary); }
+  .modal h3 { margin: 0 0 16px; font-size: 32px; color: var(--primary-tua); font-weight: 900; }
+  .modal p, .modal li, .info-tabel td { font-size: 20px; line-height: 1.6; color: var(--tinta); }
+  .modal .tutup { position: absolute; top: 24px; right: 24px; width: 44px; height: 44px; border-radius: 50%; font-weight: bold; background: var(--krem-2); color: var(--salah); display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid var(--garis); font-size: 20px; }
+  .input-form { width: 100%; padding: 16px 20px; font-size: 22px; font-family: inherit; font-weight: 700; color: var(--tinta); border: 3px solid var(--garis); border-radius: 16px; margin-bottom: 16px; outline: none; transition: border 0.3s; background: #fff; }
+  .input-form:focus { border-color: var(--primary); background: var(--biru-muda); }
+  .info-tabel { width: 100%; border-collapse: collapse; margin-top: 10px; background: #fff; }
+  .info-tabel td { border: 2px solid var(--garis); padding: 12px 16px; }
+  .info-tabel td:first-child { font-weight: 800; background: var(--krem-2); width: 40%; color: var(--primary-tua); }
+  .akhir { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+  .akhir h2 { font-size: 46px; color: var(--primary-tua); margin: 0; font-weight: 900; }
+  .akhir .skor-angka { font-size: 70px; font-weight: 900; color: var(--accent-tua); margin: 5px 0; text-shadow: 0 4px 10px rgba(240, 147, 43, 0.3); }
+  .akhir .identitas { font-size: 22px; font-weight: 700; background: #FFF9E6; padding: 10px 24px; border-radius: 99px; color: #856404; border: 2px solid #F1C40F; box-shadow: var(--bayang-kecil); }
+  #audio-widget {
+    position: absolute; top: 650px; left: 540px; z-index: 60; background: #FFFFFF; padding: 6px 16px; border-radius: 99px;
+    display: none; align-items: center; gap: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); border: 2px solid var(--garis);
+  }
+  .icon-btn-small { width: 32px; height: 32px; border: none; border-radius: 50%; background: var(--krem-2); color: var(--primary); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  #volume-slider { -webkit-appearance: none; width: 100px; height: 6px; background: #DFE6E9; border-radius: 5px; outline: none; cursor: pointer; }
+  #volume-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--primary); cursor: pointer; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+  :focus-visible { outline: 4px solid #F59E0B; outline-offset: 3px; }
+  .tp-box { max-width: 900px; margin: 10px auto 0; background: #fff; border: 2px solid var(--garis); border-radius: 16px; padding: 10px 20px; font-size: 18px; font-weight: 700; color: var(--primary-tua); }
+  .menu-head p { font-size: 20px; margin: 8px 0 0; }
+  textarea.input-form { height: 70px; resize: none; font-size: 18px; margin-bottom: 10px; }
+  .ref-list li { font-size: 17px; margin-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  .menu-head { padding: 12px 20px 0 !important; } .menu-head h2 { font-size: 32px !important; }
+  .menu-cards { display: grid !important; grid-template-columns: repeat(3,1fr); gap: 16px; align-content: center; padding: 8px 40px 20px !important; }
+  .menu-card { width: auto !important; height: 168px !important; flex-direction: row !important; gap: 16px !important; padding: 14px 20px !important; text-align: left !important; justify-content: flex-start !important; }
+  .menu-card .img-ikon { width: 84px !important; height: 84px !important; margin: 0 !important; flex: 0 0 84px; }
+  .menu-card .emo { width: 84px; height: 84px; flex: 0 0 84px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 46px; }
+  .menu-card .mc-judul { font-size: 27px !important; } .menu-card .mc-sub { font-size: 14px !important; margin-top: 6px; display: inline-block; }
+  .mc-eksperimen { background: linear-gradient(135deg,#7C3AED,#4C1D95); } .mc-refleksi { background: linear-gradient(135deg,#F59E0B,#B45309); } .mc-referensi { background: linear-gradient(135deg,#475569,#1E293B); }
+  .eks-box { background:#fff; border-radius:24px; padding:18px 26px; border:2px solid var(--garis); box-shadow: var(--bayang-kecil); }
+  .eks-box label { display:block; font-weight:800; font-size:18px; color:var(--primary-tua); }
+  .eks-box select, .eks-box textarea { width:100%; padding:10px 14px; font-size:18px; font-family:inherit; font-weight:700; border:3px solid var(--garis); border-radius:14px; margin:6px 0 12px; background:#fff; }
+  .eks-hasil { font-size:46px; font-weight:900; color:var(--accent-tua); margin:4px 0; } .eks-teks { font-size:19px; line-height:1.55; }
+  .bar-row { display:flex; align-items:center; gap:10px; margin:6px 0; font-weight:800; } .bar { height:22px; border-radius:99px; background:linear-gradient(90deg,var(--accent),var(--accent-tua)); transition:width .3s; min-width:2px; }
+  .rate { display:flex; gap:10px; margin:6px 0 12px; flex-wrap:wrap; }
+  /* Layar judul: teks dan tombol berada di dalam papan tulis putih pada latar */
+  #scr-judul .bg::after { background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.06) 100%); }
+  #scr-judul .judul-center { position: absolute; left: 24%; width: 52%; top: 40%; height: 38%; flex: none; padding: 0; gap: 6px; justify-content: center; }
+  #scr-judul .judul-utama { color: #14532D; font-size: 44px; margin: 0; text-shadow: none; white-space: nowrap; }
+  #scr-judul .judul-sub { color: #334155; font-size: 20px; text-shadow: none; }
+  #scr-judul .mulai-btn { margin-top: 14px; height: 62px; padding: 0 48px; font-size: 24px; }
+  /* Menu utama: tampilan lebih rapi dan menarik */
+  .menu-head { padding: 10px 20px 0 !important; text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .menu-head h2 { font-size: 34px !important; margin: 0 !important; }
+  .menu-head p { font-size: 19px !important; margin: 4px 0 0 !important; }
+  .tp-box { width: fit-content; max-width: 980px; margin: 10px auto 0 !important; padding: 8px 22px !important; font-size: 17px !important; border-radius: 99px !important; background: #FFFBEB !important; border-color: #FCD34D !important; color: #92400E !important; }
+  .menu-cards { counter-reset: mc; gap: 18px !important; padding: 12px 44px 74px !important; flex: 1; }
+  .menu-card { position: relative; overflow: hidden; height: 186px !important; gap: 20px !important; padding: 16px 26px !important; transition: transform .2s, box-shadow .2s; }
+  .menu-card:hover, .menu-card:focus-visible { transform: translateY(-5px) scale(1.02); box-shadow: 0 16px 30px rgba(0,0,0,.22); }
+  .menu-card::before { counter-increment: mc; content: counter(mc); position: absolute; top: 12px; right: 16px; width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.28); color: #fff; font-weight: 900; font-size: 17px; display: flex; align-items: center; justify-content: center; }
+  .menu-card::after { content: ''; position: absolute; right: -36px; bottom: -48px; width: 170px; height: 170px; border-radius: 50%; background: rgba(255,255,255,.13); pointer-events: none; }
+  .menu-card .img-ikon, .menu-card .emo { width: 96px !important; height: 96px !important; flex: 0 0 96px; box-shadow: 0 6px 14px rgba(0,0,0,.2); }
+  .menu-card .mc-judul { font-size: 29px !important; text-shadow: 0 2px 4px rgba(0,0,0,.25); }
+  .menu-card .mc-sub { font-size: 15px !important; }
+  .mc-belajar { background: linear-gradient(135deg,#14B8A6,#0F766E) !important; }
+  .mc-referensi { background: linear-gradient(135deg,#F472B6,#BE185D) !important; }
+  /* Latar bergambar untuk menu dan seluruh kegiatan */
+  .screen:not(#scr-judul) .bg { background: linear-gradient(rgba(255,255,255,0.50), rgba(255,255,255,0.58)), var(--img-bg-kegiatan) center / cover no-repeat !important; }
+  #scr-menu .bg { background: linear-gradient(rgba(255,255,255,0.10), rgba(255,255,255,0.22)), var(--img-bg-kegiatan) center / cover no-repeat !important; }
+  #scr-menu .menu-head h2, #scr-menu .menu-head p { text-shadow: 0 0 10px #fff, 0 0 4px #fff, 0 1px 2px rgba(255,255,255,.9); }
+  #scr-menu .menu-head p { color: #0F172A; font-weight: 600; }
+  /* v7: kartu menu proporsional dan latar panorama utuh */
+  .menu-head { align-self: center; width: fit-content; margin: 10px auto 0 !important; padding: 8px 34px 10px !important; background: rgba(255,255,255,0.80); border-radius: 26px; box-shadow: 0 6px 18px rgba(15,23,42,0.14); backdrop-filter: blur(4px); }
+  .menu-head h2 { font-size: 30px !important; } .menu-head p { font-size: 17px !important; }
+  .tp-box { font-size: 15px !important; padding: 6px 18px !important; }
+  .menu-cards { padding: 14px 92px 84px !important; gap: 22px 28px !important; }
+  .menu-card { height: 150px !important; gap: 14px !important; padding: 12px 18px !important; border-radius: 28px !important; }
+  .menu-card .img-ikon, .menu-card .emo { width: 76px !important; height: 76px !important; flex: 0 0 76px !important; }
+  .menu-card .emo svg { width: 52px; height: 52px; }
+  .menu-card .mc-judul { font-size: 25px !important; white-space: nowrap; }
+  .menu-card .mc-sub { font-size: 13px !important; padding: 3px 10px !important; }
+  .menu-card::before { width: 26px; height: 26px; font-size: 14px; top: 10px; right: 14px; }
+  .menu-card::after { width: 120px; height: 120px; right: -30px; bottom: -40px; }
+  .screen:not(#scr-judul) .bg, #scr-menu .bg { background: linear-gradient(#7FCBF3, #D6F1FB) !important; overflow: hidden; }
+  .screen:not(#scr-judul) .bg::before { content: ''; position: absolute; inset: 0; background: var(--img-bg-kegiatan) center bottom / 100% auto no-repeat; -webkit-mask-image: linear-gradient(to bottom, transparent 12%, #000 34%); mask-image: linear-gradient(to bottom, transparent 12%, #000 34%); }
+  .screen:not(#scr-judul) .bg::after { content: ''; position: absolute; inset: 0; background: rgba(255,255,255,0.52); pointer-events: none; }
+  #scr-menu .bg::after { background: rgba(255,255,255,0.06); }
+  /* Zoom gambar materi */
+  .belajar-img-sisi { position: relative; }
+  .belajar-img-sisi img.zoomable { cursor: zoom-in; transition: transform .2s; }
+  .belajar-img-sisi img.zoomable:hover { transform: scale(1.02); }
+  .belajar-img-sisi::after { content: '🔍 Klik gambar untuk memperbesar'; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(15,23,42,.75); color: #fff; font-size: 14px; font-weight: 700; padding: 6px 14px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
+  #lightbox { position: absolute; inset: 0; z-index: 999; background: rgba(15,23,42,.94); display: none; flex-direction: column; align-items: center; padding: 14px 24px 20px; gap: 12px; }
+  #lightbox.show { display: flex; }
+  #lightbox .lb-bar { width: 100%; display: flex; align-items: center; justify-content: space-between; color: #fff; font-size: 22px; font-weight: 800; }
+  #lightbox img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; background: #fff; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  /* Tombol Beranda */
+  .btn-home { width: auto !important; height: 52px !important; padding: 0 20px 0 6px !important; gap: 10px; display: flex !important; align-items: center; border-radius: 99px !important; border: 3px solid #fff !important; background: linear-gradient(135deg,#FBBF24,#F97316) !important; color: #fff !important; font-family: inherit; font-size: 18px !important; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,.3); box-shadow: 0 6px 14px rgba(249,115,22,.45) !important; cursor: pointer; transition: transform .2s, box-shadow .2s; }
+  .btn-home .hi { width: 40px; height: 40px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 -2px 4px rgba(0,0,0,.1); }
+  .btn-home:hover, .btn-home:focus-visible { transform: translateY(-2px) scale(1.04); box-shadow: 0 10px 20px rgba(249,115,22,.55) !important; }
+  /* Halaman Referensi */
+  .ref-badge { border: 2px solid #4ADE80; color: #14532D; background: rgba(255,255,255,.9); font-weight: 800; letter-spacing: .1em; padding: 8px 18px; border-radius: 99px; font-size: 14px; margin-right: 12px; }
+  .ref-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; flex: 1; min-height: 0; padding: 2px 2px 8px; }
+  .ref-col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .ref-card { background: rgba(16,50,34,.92); border: 1.5px solid rgba(74,222,128,.5); border-radius: 22px; padding: 14px 18px 8px; color: #E8F5EC; overflow-y: auto; min-height: 0; box-shadow: 0 8px 22px rgba(0,0,0,.2); }
+  .ref-card.fill { flex: 1; }
+  .ref-card h4 { margin: 0 0 10px; color: #4ADE80; letter-spacing: .14em; text-transform: uppercase; font-size: 15px; font-weight: 900; }
+  .ref-item { display: flex; gap: 12px; align-items: flex-start; background: rgba(0,0,0,.24); border-radius: 14px; padding: 8px 12px; margin-bottom: 8px; font-size: 14.5px; line-height: 1.4; }
+  .ref-no { flex: 0 0 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#86EFAC,#16A34A); color: #052E16; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  .ref-ra { color: #86EFAC; font-weight: 800; }
+  .ref-ket { display: block; color: #B7D3C0; font-size: 13px; margin-top: 2px; }
+  .ref-p { font-size: 14px; line-height: 1.5; margin: 0 0 9px; word-break: break-word; }
+  .ref-p b { color: #fff; }
+    /* ====== Penyesuaian tema Kebugaran Jasmani ====== */
+  #scr-judul .judul-center { left: 22%; width: 56%; top: 27%; height: 46%; background: rgba(255,255,255,.93); border-radius: 44px; box-shadow: 0 20px 50px rgba(15,23,42,.28); border: 5px solid #fff; }
+  #scr-judul .judul-utama { font-size: 58px; color: #1E3A8A; }
+  #scr-judul .judul-sub { font-size: 24px; }
+  #scr-judul .judul-center::before { content: 'PJOK • FASE E • KELAS X SMK'; background: linear-gradient(135deg,#2563EB,#15803D); color: #fff; font-weight: 900; font-size: 15px; letter-spacing: .12em; padding: 7px 22px; border-radius: 99px; margin-bottom: 4px; }
+  .belajar-img-sisi img { background: #fff; }
+  .opsi { line-height: 1.3; }
+  .belajar-teks-sisi { padding: 26px 40px; gap: 14px; }
+  .belajar-teks-sisi h2 { font-size: 30px; }
+  .belajar-intro { font-size: 20px; padding: 12px 20px; }
+  .belajar-isi { font-size: 19px; line-height: 1.5; }
+  .belajar-isi li { margin-bottom: 5px; }
+  .belajar-kuis { padding: 12px 16px; }
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    
+    <div id="efek-salah"></div>
+    <section id="scr-judul" class="screen active">
+      <div class="bg"><img id="cfg-bgjudul" data-asset="bg_judul.jpg" alt="" onerror="imgErr(this)"></div>
+      <div class="judul-topright">
+        <button class="icon-btn" data-sfx onclick="openModal('modal-info')" title="Informasi">i</button>
+        <button class="icon-btn" data-sfx onclick="openModal('modal-dev')" title="Pengembang">★</button>
+        <button class="icon-btn" data-sfx onclick="goReferensi()" title="Referensi dan Atribusi">📖</button>
+      </div>
+      <div class="judul-center">
+        <h1 class="judul-utama" id="cfg-judul">Judul Materi</h1>
+        <p class="judul-sub" id="cfg-subjudul">Sub Judul Materi</p>
+        <button class="btn btn-kuning mulai-btn" data-sfx onclick="openModal('modal-login')">▶ MULAI</button>
+      </div>
+    </section>
+    <section id="scr-menu" class="screen">
+      <div class="bg"></div>
+      <div class="topbar">
+        <div class="judul-bar"><span id="cfg-judul-menu">Judul Materi</span><small>Pilih kegiatan belajarmu</small></div>
+        <div class="spacer"></div>
+        <button class="icon-btn btn-home" data-sfx onclick="goJudul()" title="Beranda" aria-label="Kembali ke Beranda"><span class="hi"><svg viewBox="0 0 100 100" width="30" height="30" aria-hidden="true"><rect x="66" y="18" width="10" height="20" fill="#B91C1C"/><rect x="22" y="48" width="56" height="38" rx="4" fill="#FEF3C7" stroke="#B45309" stroke-width="4"/><path d="M8 52L50 14l42 38z" fill="#EF4444" stroke="#B91C1C" stroke-width="4" stroke-linejoin="round"/><rect x="42" y="64" width="16" height="22" rx="3" fill="#3B82F6"/></svg></span>Beranda</button>
+      </div>
+      <div class="menu-head">
+        <h2>Mau melakukan apa hari ini?</h2>
+        <p>Mulailah dari <b>Belajar</b>, lanjut ke <b>Bermain</b>, lalu uji dirimu di <b>Berlatih</b>.</p><p class="tp-box" id="tp-menu"></p>
+      </div>
+      <div class="menu-cards">
+<button class="menu-card mc-belajar" data-sfx onclick="startBelajar()"><img data-asset="menu_belajar.png" class="img-ikon" alt="Belajar" style="border-radius:50%; background:#fff; padding:8px;" onerror="imgErr(this)"><div><div class="mc-judul">Belajar</div><div class="mc-sub">Materi Pembelajaran</div></div></button>
+<button class="menu-card mc-bermain" data-sfx onclick="startBermain()"><img data-asset="menu_bermain.png" class="img-ikon" alt="Bermain" style="border-radius:50%; background:#fff; padding:8px;" onerror="imgErr(this)"><div><div class="mc-judul">Bermain</div><div class="mc-sub">10 Permainan Interaktif</div></div></button>
+<button class="menu-card mc-berlatih" data-sfx onclick="startBerlatih()"><img data-asset="menu_berlatih.png" class="img-ikon" alt="Berlatih" style="border-radius:50%; background:#fff; padding:8px;" onerror="imgErr(this)"><div><div class="mc-judul">Berlatih</div><div class="mc-sub">10 Soal Evaluasi</div></div></button>
+<button class="menu-card mc-eksperimen" data-sfx onclick="startEksperimen()"><div class="emo"><svg viewBox="0 0 100 100" width="66" height="66" aria-hidden="true"><path d="M40 12h20v6h-3v20l22 40c3 6 0 12-7 12H28c-7 0-10-6-7-12l22-40V18h-3z" fill="#E0F2FE" stroke="#0369A1" stroke-width="4" stroke-linejoin="round"/><path d="M33 62h34l9 17c2 4 0 7-5 7H29c-5 0-7-3-5-7z" fill="#34D399"/><circle cx="44" cy="70" r="4" fill="#fff"/><circle cx="58" cy="76" r="3" fill="#fff"/><circle cx="52" cy="8" r="3" fill="#7C3AED"/><circle cx="64" cy="4" r="2.5" fill="#F59E0B"/></svg></div><div><div class="mc-judul">Bereksperimen</div><div class="mc-sub">2 Lab Maya Sederhana</div></div></button>
+<button class="menu-card mc-refleksi" data-sfx onclick="startRefleksi()"><div class="emo"><svg viewBox="0 0 100 100" width="66" height="66" aria-hidden="true"><rect x="16" y="12" width="56" height="74" rx="8" fill="#FEF3C7" stroke="#B45309" stroke-width="4"/><path d="M28 34h32M28 48h32M28 62h20" stroke="#D97706" stroke-width="4" stroke-linecap="round"/><path d="M66 68l16-26 9 5-16 26-12 5z" fill="#F43F5E" stroke="#9F1239" stroke-width="3" stroke-linejoin="round"/></svg></div><div><div class="mc-judul">Berefleksi</div><div class="mc-sub">Renungkan Belajarmu</div></div></button>
+<button class="menu-card mc-referensi" data-sfx onclick="goReferensi()"><div class="emo"><svg viewBox="0 0 100 100" width="66" height="66" aria-hidden="true"><rect x="14" y="62" width="72" height="22" rx="4" fill="#3B82F6" stroke="#1E40AF" stroke-width="3"/><rect x="22" y="40" width="64" height="20" rx="4" fill="#F43F5E" stroke="#9F1239" stroke-width="3"/><rect x="12" y="18" width="66" height="20" rx="4" fill="#FBBF24" stroke="#B45309" stroke-width="3"/><path d="M22 73h54M30 50h46M22 28h48" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/></svg></div><div><div class="mc-judul">Referensi</div><div class="mc-sub">Daftar Pustaka</div></div></button>
+      </div>
+    </section>
+    <section id="scr-belajar" class="screen">
+      <div class="bg"></div>
+      <div class="topbar">
+        <div class="judul-bar">Belajar<small id="belajar-sub">Materi</small></div>
+        <div class="spacer"></div>
+        <div class="progress-wrap"><span class="progress-label" id="belajar-plabel">1/4</span><div class="progress-track"><div class="progress-fill" id="belajar-pfill"></div></div></div>
+        <button class="icon-btn" data-sfx onclick="goMenu()" title="Menu">☰</button>
+      </div>
+      <div class="content" id="belajar-content"></div>
+      <div class="navbar">
+        <button class="nav-btn nav-back" id="belajar-prev" data-sfx onclick="belajarPrev()">◀ Sebelumnya</button>
+        <button class="nav-btn nav-next" id="belajar-next" data-sfx onclick="belajarNext()">Selanjutnya ▶</button>
+      </div>
+    </section>
+    <section id="scr-bermain" class="screen">
+      <div class="bg"></div>
+      <div class="topbar">
+        <div class="judul-bar">Bermain<small id="bermain-sub">Aktivitas Interaktif</small></div>
+        <div class="spacer"></div>
+        <div class="skor-badge">🏆 Skor: <span id="skor-bermain-angka">0</span></div>
+        <div class="progress-wrap" style="margin-left:10px"><span class="progress-label" id="bermain-plabel">1/10</span><div class="progress-track" style="width:120px"><div class="progress-fill" id="bermain-pfill"></div></div></div>
+        <button class="icon-btn" data-sfx onclick="goMenu()" title="Menu">☰</button>
+      </div>
+      <div class="content" id="bermain-content"></div>
+      <div class="navbar">
+        <button class="nav-btn nav-back" data-sfx onclick="bermainPrev()">◀ Sebelumnya</button>
+        <button class="nav-btn nav-next" id="bermain-next" data-sfx onclick="bermainNext()" disabled>Selanjutnya ▶</button>
+      </div>
+    </section>
+    <section id="scr-berlatih" class="screen">
+      <div class="bg"></div>
+      <div class="topbar">
+        <div class="judul-bar">Berlatih<small id="berlatih-sub">Uji Pemahaman</small></div>
+        <div class="spacer"></div>
+        <div class="progress-wrap"><span class="progress-label" id="berlatih-plabel">1/10</span><div class="progress-track" style="width:160px"><div class="progress-fill" id="berlatih-pfill"></div></div></div>
+        <button class="icon-btn" data-sfx onclick="goMenu()" title="Menu">☰</button>
+      </div>
+      <div class="content" id="berlatih-content"></div>
+      <div class="navbar">
+        <button class="nav-btn nav-back" data-sfx onclick="berlatihPrev()">◀ Sebelumnya</button>
+        <button class="nav-btn nav-next" id="berlatih-next" data-sfx onclick="berlatihNext()" disabled>Selanjutnya ▶</button>
+      </div>
+    </section>
+    <div class="modal-bg" id="modal-login">
+      <div class="modal" style="width: 550px; text-align: center; padding: 50px;">
+        <button class="tutup" data-sfx onclick="closeModal('modal-login')">✕</button>
+        <h3>Selamat Datang!</h3>
+        <p style="margin-bottom:24px;">Silakan isi identitasmu sebelum mulai belajar.</p>
+        <input type="text" id="in-nama" class="input-form" placeholder="Nama Lengkap" required>
+        <input type="text" id="in-sekolah" class="input-form" placeholder="Asal Sekolah">
+        <div id="login-pesan" style="color:var(--salah); font-weight:bold; margin-bottom:16px; display:none;">⚠️ Nama belum diisi!</div>
+        <button class="btn btn-kuning" style="width:100%; height:64px; font-size:24px; margin-top:10px;" data-sfx onclick="simpanIdentitas()">Mulai Belajar</button>
+      </div>
+    </div>
+    <div class="modal-bg" id="modal-info">
+      <div class="modal">
+        <button class="tutup" data-sfx onclick="closeModal('modal-info')">✕</button>
+        <h3>Informasi Materi</h3>
+        <table class="info-tabel">
+          <tr><td>Fase / Kelas</td><td id="cfg-fase">Fase ... • Kelas ...</td></tr>
+          <tr><td>Mata Pelajaran</td><td id="cfg-mapel">Mata Pelajaran</td></tr>
+          <tr><td>Unit</td><td id="cfg-unit">Unit</td></tr>
+          <tr><td>Sub Unit</td><td id="cfg-subunit">Sub Unit</td></tr>
+          <tr><td>Tujuan Pembelajaran</td><td id="cfg-tp">Tujuan Pembelajaran (TP)</td></tr>
+        </table>
+      </div>
+    </div>
+    
+    <div class="modal-bg" id="modal-dev">
+      <div class="modal" style="width: 750px; padding: 40px;">
+        <button class="tutup" data-sfx onclick="closeModal('modal-dev')">✕</button>
+        <h3 style="text-align: center; margin-bottom: 24px;">Profil Pengembang</h3>
+        <div style="display: flex; gap: 30px; align-items: center; background: #F8FAFC; padding: 30px; border-radius: 32px; box-shadow: inset 0 2px 10px rgba(0,0,0,0.02); border: 2px solid var(--garis);">
+          <div style="flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 14px;">
+            <div style="position: relative;">
+              <img id="cfg-foto" data-asset="profil.png" alt="Foto Pengembang" style="width: 160px; height: 200px; border-radius: 16px; object-fit: cover; box-shadow: var(--bayang); background: var(--primary); border: 4px solid #fff;" onerror="imgErr(this)">
+              <div style="position: absolute; bottom: -8px; right: -8px; background: var(--hijau-tua); color: white; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; border: 3px solid #fff; box-shadow: var(--bayang-kecil);" title="Terverifikasi">✓</div>
+            </div>
+            <div id="cfg-nama2" style="background: var(--accent); color: #fff; font-weight: 900; padding: 6px 18px; border-radius: 99px; font-size: 15px; box-shadow: var(--bayang-kecil);">Nama Pengembang</div>
+          </div>
+          <div style="flex: 1;">
+            <table class="info-tabel" style="margin-top: 0; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.03);">
+              <tr><td style="width: 35%;">Nama</td><td id="cfg-nama" style="font-weight: 800; color: var(--primary-tua); font-size: 22px;">Nama Pengembang</td></tr>
+              <tr><td>Instansi</td><td id="cfg-instansi">Nama Instansi / Sekolah</td></tr>
+              <tr><td>Jenis</td><td id="cfg-jenis">Media Pembelajaran Interaktif (MPI)</td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <section id="scr-eksperimen" class="screen">
+      <div class="bg"></div>
+      <div class="topbar"><div class="judul-bar">Bereksperimen<small>Laboratorium Maya</small></div><div class="spacer"></div><button class="icon-btn" data-sfx onclick="goMenu()" title="Menu">☰</button></div>
+      <div class="content" id="eksperimen-content"></div>
+    </section>
+    <section id="scr-refleksi" class="screen">
+      <div class="bg"></div>
+      <div class="topbar"><div class="judul-bar">Berefleksi<small>Tempat merenungkan proses belajarmu</small></div><div class="spacer"></div><button class="icon-btn" data-sfx onclick="goMenu()" title="Menu">☰</button></div>
+      <div class="content" id="refleksi-content"></div>
+    </section>
+    <section id="scr-referensi" class="screen">
+      <div class="bg"></div>
+      <div class="topbar"><div class="judul-bar">Referensi<small>Daftar Pustaka MPI</small></div><div class="spacer"></div><span class="ref-badge" id="ref-count"></span><button class="icon-btn" data-sfx onclick="goMenu()" title="Menu">☰</button></div>
+      <div class="content" id="referensi-content"><div class="ref-grid"><div class="ref-col"><div class="ref-card fill"><h4>Sumber Materi</h4><div id="ref-materi"></div></div></div><div class="ref-col"><div class="ref-card"><h4>Sumber Aset Visual dan Audio</h4><div id="ref-aset"></div></div><div class="ref-card"><h4>Keterangan Kecerdasan Artifisial</h4><div id="ref-ai-list"></div></div></div></div></div>
+    </section>
+    <div id="lightbox" onclick="if(event.target===this)tutupZoom()">
+      <div class="lb-bar"><span id="lb-cap"></span><button class="btn btn-kuning" id="lb-back" data-sfx onclick="tutupZoom()" style="height:52px;padding:0 28px;font-size:20px">↩ Kembali</button></div>
+      <img id="lb-img" alt="Gambar diperbesar">
+    </div>
+    <div id="audio-widget">
+      <button class="icon-btn-small" id="sound-toggle" data-sfx="no" onclick="toggleSound()" title="Suara">🔊</button>
+      <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="1" oninput="changeVolume(this.value)">
+    </div>
+  </div>
+</div>
+<script>
+/* ASET: seluruh gambar dibuat sebagai SVG vektor (tanpa berkas luar) sehingga MPI cukup 1 berkas HTML. */
+function svgURI(s){ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s); }
+const FONT_EMO="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+function E(emo,bg){
+  const b = bg ? '<circle cx="60" cy="60" r="56" fill="'+bg+'"/>' : '';
+  return svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">'+b+'<text x="60" y="62" font-size="'+(bg?62:86)+'" text-anchor="middle" dominant-baseline="central" font-family="'+FONT_EMO+'">'+emo+'</text></svg>');
+}
+function INFO(judul,emo,c1,c2,rows){
+  let y=126, r='';
+  rows.forEach(function(x){
+    r+='<rect x="18" y="'+y+'" width="364" height="54" rx="18" fill="#fff" stroke="'+c1+'" stroke-width="3"/>'
+      +'<circle cx="50" cy="'+(y+27)+'" r="21" fill="'+c2+'"/>'
+      +'<text x="50" y="'+(y+29)+'" font-size="23" text-anchor="middle" dominant-baseline="central">'+x[0]+'</text>'
+      +'<text x="82" y="'+(y+28)+'" font-size="18" font-weight="700" fill="#0F172A" dominant-baseline="central">'+x[1]+'</text>';
+    y+=64;
+  });
+  const H=y+6;
+  return svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 '+H+'" font-family="\'Nunito\',\'Segoe UI\',Arial,sans-serif">'
+    +'<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+c2+'"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>'
+    +'<rect width="400" height="'+H+'" rx="28" fill="url(#g)"/>'
+    +'<text x="200" y="48" font-size="52" text-anchor="middle" dominant-baseline="central">'+emo+'</text>'
+    +'<text x="200" y="98" font-size="21" font-weight="900" fill="'+c1+'" text-anchor="middle">'+judul+'</text>'+r+'</svg>');
+}
+function bgJudul(){
+  let ico='';
+  [['🏃',150,560,110],['🚴',1090,560,110],['🏋️',70,380,80],['⚽',1180,400,80],['🏀',215,300,64],['🏊',1165,290,70],['🤸',130,190,70],['🥇',950,92,60]].forEach(function(a){
+    ico+='<text x="'+a[1]+'" y="'+a[2]+'" font-size="'+a[3]+'" text-anchor="middle">'+a[0]+'</text>'; });
+  return svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" font-family="'+FONT_EMO+'">'
+   +'<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#E0F2FE"/></linearGradient>'
+   +'<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#15803D"/></linearGradient></defs>'
+   +'<rect width="1280" height="720" fill="url(#s)"/>'
+   +'<circle cx="1110" cy="110" r="95" fill="#FEF08A" opacity=".5"/><circle cx="1110" cy="110" r="62" fill="#FDE047"/>'
+   +'<g fill="#fff" opacity=".9"><ellipse cx="220" cy="110" rx="95" ry="30"/><ellipse cx="290" cy="95" rx="60" ry="30"/><ellipse cx="760" cy="150" rx="110" ry="32"/><ellipse cx="840" cy="132" rx="60" ry="28"/></g>'
+   +'<path d="M0 470 Q220 380 440 450 T900 440 T1280 430 V720 H0Z" fill="#86EFAC"/>'
+   +'<path d="M0 520 Q300 450 620 510 T1280 490 V720 H0Z" fill="url(#h)"/>'
+   +'<rect x="0" y="600" width="1280" height="120" fill="#F97316"/>'
+   +'<g stroke="#fff" stroke-width="4" opacity=".85"><line x1="0" y1="632" x2="1280" y2="632"/><line x1="0" y1="664" x2="1280" y2="664"/><line x1="0" y1="696" x2="1280" y2="696"/></g>'
+   +ico+'</svg>');
+}
+function bgKegiatan(){
+  return svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 520">'
+   +'<defs><linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#15803D"/></linearGradient></defs>'
+   +'<path d="M0 150 Q220 60 440 130 T900 120 T1280 110 V520 H0Z" fill="#BBF7D0"/>'
+   +'<path d="M0 230 Q300 160 620 220 T1280 200 V520 H0Z" fill="url(#h)"/>'
+   +'<rect x="0" y="400" width="1280" height="120" fill="#FB923C"/>'
+   +'<g stroke="#fff" stroke-width="4" opacity=".8"><line x1="0" y1="432" x2="1280" y2="432"/><line x1="0" y1="464" x2="1280" y2="464"/><line x1="0" y1="496" x2="1280" y2="496"/></g>'
+   +'</svg>');
+}
+const ASET_MAP={
+  'bg_judul.jpg': bgJudul(), 'bg_kegiatan.jpg': bgKegiatan(),
+  'menu_belajar.png': E('📚','#fff'), 'menu_bermain.png': E('🎮','#fff'), 'menu_berlatih.png': E('📝','#fff'),
+  'profil.png': 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCAH0AZADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD5aooxRigApaKKADFJilooASilooASilooASilxSYoAKKKKACkpaKAENJTqQ0AJRRRQAUlLQaAEooooAKKKKACiiigAooooAKTFLRQAlFGKKACiiigAooooAKKKKACiiigApKWigBM0lKRSUAFFFFABSikpRQBNRRSgUAJS4oooAMUlLRQAlFLRQAlFLRQAlFLRigBKSlxRQAlFLikoAKKKKAExRS0UANopcUUAJikpaKAEopcUYoASiiigAooooAKKKKACkNLRQAlFLSUAFFFFABRRRQAUUUUAFFFFABSYpaKAExSU6igBBS0UUATUUuKKAEopcUtADaKdRQA2inUUAJiilooAbRTqKAG0UtGKAG0Yp2KSgBMUlOIpMUAJRS4pMUAFFFFACUlOpKAEopcUlABSUtFACUUuKSgAooooAKKKKACkIpaKAEooxRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQBYpKWigAooooAKKKKACiiigAooooAKKKMUAFFGKMUAFJS0UAJijFLRQA2kxTqKAG0mKdSUAJRQaKACkxS0UANopaDQAlFFFACUUtFACUUpFJQAUUUUAFFFFACEUUtJQAUUUUAFFFFABRRRQAUUUUAFFFFAFiiiigAooooAKKWigBKMUtFABRRRQAUUuKMUAJRS4oxQAlFLikoATFFLSYoAKSlooASkxTqbQAlJTjSUAJRRQQRQAUUqqW6cn070nNACEUlPK5XcO3UelMoAKKKKACkxS0UAJRSmkoAKKKKACiiigApDS0hoAKKKKACiiigAooooAKKKKALFFFFAAKWkApaACiiigApcUlLQAYooooAKKKXFACUUuKMUAJRS4pKADFJS0UAJSYp3FNJAGSaACkpA69wfpTcs3QGgBxdO+78KRWDdOKni06eQEqoOBnmnfYmjUvmM7ewagCEpJjd5YZP7y9P0q3DZNJFvwyJ0y6kjP9KSObyy23YSOhDdajOoXFs+FJ2nqh6EUAP+ygHlR7EdPrVoWMUsY3vu7bs8r/AIiqJvQ5ZtoHOQPWozdFX4A2+hoAknsZIW4DEYz06iqxXbx+tXINRaMKhwVHQ45A9KbMizFpIUI28leoHrQBVpKe4C9Bj2ptADaKdSGgBKMUUUABFJSmkxQAUUUUAFFFFAAaSlpKACiiigAooooAKKKKALFFLiigAooooAKKMUooAMUUUuKAEpcUYpaAExS0UUAFFFFABSYpaKAG0UtRyShOAfm/lQA5zt61A5565pCxPJ5NJQA9MZG7OKlJix8oII7E1CSMcHn6U3NAFuK72YCHy2HQ+/pSz3zTgOeJejH+9VTBPJxSCgCR5SzFhgbuuO9M3tjbk49KTbml2H0oASg0u0+lJigAFSxSNGwYE5qLFKcDFAE0jByWzyTyP60ymKeacDke/pQAtJS0UAJSUppKACkzS0YoASiiigAooooAKQ0tIaACiiigAooooAKKKKALNFFFABRRQKAFooooAKUUlOoAKKKKACiiigAooooAKKKQ0ANkfYM1WJJOT3p0rbn+lMoAXqaeBhTkUylDYGMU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',
+  'logo.png': E('💪','#fff')
+};
+function A(nama){ return ASET_MAP[nama]||''; }
+(function(){
+  document.documentElement.style.setProperty('--img-bg-kegiatan','url("'+A('bg_kegiatan.jpg')+'")');
+  document.querySelectorAll('[data-asset]').forEach(function(e){ e.src=A(e.getAttribute('data-asset')); });
+})();
+
+</script>
+<script>
+/* ##############################################################
+   #  BAGIAN A — KONFIGURASI (EDIT DI SINI SAJA)               #
+   ############################################################## */
+
+/* --- 1) IDENTITAS MATERI & PROFIL --- */
+const CONFIG = {
+  judul:    "Kebugaran Jasmani",
+  subJudul: "Komponen, Prinsip, dan Program Latihan",
+  fase:     "Fase E • Kelas X (SMK)",
+  mapel:    "Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)",
+  unit:     "Aktivitas Kebugaran Jasmani",
+  subUnit:  "Komponen, Prinsip, dan Program Latihan Kebugaran Jasmani",
+  tp:       "Menganalisis komponen kebugaran jasmani serta menyusun program latihan sesuai prinsip FITT untuk meningkatkan kebugaran dan menunjang kebutuhan dunia kerja.",
+  referensi: [
+    {r:'<span class="ref-ra">Kemendikbudristek.</span> <i>Buku Panduan Guru dan Buku Siswa PJOK SMA/SMK Kelas X</i> (Kurikulum Merdeka).', k:'Rujukan capaian dan materi kebugaran jasmani Fase E.'},
+    {r:'<span class="ref-ra">Caspersen, C. J., Powell, K. E., &amp; Christenson, G. M.</span> 1985. Physical activity, exercise, and physical fitness: definitions and distinctions for health-related research. <i>Public Health Reports</i>, 100(2), 126-131.', k:'Dasar definisi kebugaran jasmani dan komponennya.'},
+    {r:'<span class="ref-ra">American College of Sports Medicine.</span> 2021. <i>ACSM\'s Guidelines for Exercise Testing and Prescription</i> (11th ed.). Philadelphia: Wolters Kluwer.', k:'Dasar prinsip latihan dan acuan FITT.'},
+    {r:'<span class="ref-ra">World Health Organization.</span> 2020. <i>WHO Guidelines on Physical Activity and Sedentary Behaviour</i>. Geneva: WHO.', k:'Rekomendasi aktivitas fisik remaja pada Lab Maya 2.'},
+    {r:'<span class="ref-ra">Tanaka, H., Monahan, K. D., &amp; Seals, D. R.</span> 2001. Age-predicted maximal heart rate revisited. <i>Journal of the American College of Cardiology</i>, 37(1), 153-156.', k:'Catatan bahwa rumus 220 &minus; usia hanyalah estimasi.'},
+    {r:'<span class="ref-ra">Kementerian Pendidikan Nasional.</span> 2010. <i>Tes Kesegaran Jasmani Indonesia (TKJI)</i>. Jakarta: Pusat Pengembangan Kualitas Jasmani.', k:'Butir tes kebugaran untuk usia 16-19 tahun.'}
+  ],
+  aset: [
+    "<b>Unicode Emoji.</b> Ikon dan gambar permainan memakai emoji standar Unicode yang dirender oleh font emoji perangkat.",
+    "<b>Anthropic (Claude).</b> 2026. <i>Kode program, ilustrasi vektor (SVG), efek suara, dan musik latar yang disintesis dengan Web Audio API.</i> Konten dihasilkan AI, sesuai Ketentuan Layanan Anthropic.<br>https://claude.ai"
+  ],
+  ketAI: [
+    "Kode program, ilustrasi vektor, serta efek suara dan musik latar dibuat dengan bantuan <b>Claude (Anthropic)</b>.",
+    "Seluruh materi, soal, dan pembahasan disusun dengan bantuan AI dan <b>wajib ditinjau</b> oleh guru sebelum digunakan di kelas.",
+    "Foto pada tab Pengembang adalah foto asli pengembang, <b>bukan</b> hasil AI.",
+    "Efek suara dan musik latar tidak memakai berkas audio luar; semuanya dibangkitkan langsung oleh peramban."
+  ],
+  atribusi: "Pernyataan penggunaan AI: media pembelajaran ini dikembangkan dengan bantuan kecerdasan buatan generatif (Claude, Anthropic).",
+  logo:     A("logo.png"),
+  bgJudul:  A("bg_judul.jpg"),
+  profil: {
+    nama:     "Yuel Rosarian, S.Pd., Gr.",
+    instansi: "SMK Negeri 1 Raja Ampat",
+    jenis:    "Media Pembelajaran Interaktif (MPI)",
+    foto:     A("profil.png")
+  }
+};
+
+/* --- 2) BELAJAR — gambar kiri, penjelasan kanan (1 frame) --- */
+const MATERI = [
+  { judul:"Mengenal Kebugaran Jasmani", img:INFO("Manfaat Kebugaran Jasmani","💪","#1D4ED8","#DBEAFE",[["❤️","Jantung dan paru lebih sehat"],["⚡","Tidak mudah lelah"],["🧠","Fokus belajar meningkat"],["🛡️","Risiko cedera dan sakit turun"],["🛠️","Siap kerja di dunia industri"]]),
+    intro:"Tubuh yang bugar membuatmu siap belajar, berlatih kejuruan, dan bekerja tanpa cepat lelah.",
+    isi:"<p><b>Kebugaran jasmani</b> adalah kemampuan tubuh melakukan aktivitas sehari-hari secara efektif dan efisien tanpa kelelahan berlebihan, serta masih memiliki cadangan tenaga untuk kegiatan lain.</p><ul><li>Manfaat: jantung dan paru sehat, berat badan terkendali, postur baik, tidur nyenyak, dan suasana hati stabil.</li><li>Tubuh bugar mampu bekerja lebih lama dan pulih lebih cepat.</li><li><b>Konteks SMK:</b> pekerjaan di bengkel, dapur, konstruksi, maupun kantor menuntut fisik prima (berdiri lama, mengangkat beban, atau duduk lama) dan menunjang keselamatan kerja.</li></ul>",
+    kuis:{ tanya:"Orang yang bugar setelah beraktivitas masih memiliki...?", o:["Cadangan tenaga","Rasa lelah berlebihan"], j:0 } },
+  { judul:"Komponen Kebugaran Terkait Kesehatan", img:INFO("Komponen Terkait Kesehatan","🫀","#0F766E","#CCFBF1",[["🫀","Daya tahan kardiorespirasi"],["💪","Kekuatan otot"],["🔋","Daya tahan otot"],["🤸","Kelentukan"],["⚖️","Komposisi tubuh"]]),
+    intro:"Lima komponen ini berhubungan langsung dengan kesehatan tubuhmu (health-related fitness).",
+    isi:"<ul><li><b>Daya tahan kardiorespirasi:</b> kemampuan jantung, paru, dan pembuluh darah memasok oksigen saat aktivitas lama (jogging, bersepeda).</li><li><b>Kekuatan otot:</b> kemampuan otot mengerahkan gaya maksimal (mengangkat beban).</li><li><b>Daya tahan otot:</b> kemampuan otot bekerja berulang dalam waktu lama (sit-up, push-up).</li><li><b>Kelentukan:</b> rentang gerak sendi (sit and reach).</li><li><b>Komposisi tubuh:</b> perbandingan massa lemak dengan massa bebas lemak.</li></ul>",
+    kuis:{ tanya:"Kemampuan jantung, paru, dan pembuluh darah memasok oksigen saat aktivitas lama disebut...?", o:["Kecepatan","Daya tahan kardiorespirasi"], j:1 } },
+  { judul:"Komponen Kebugaran Terkait Keterampilan", img:INFO("Komponen Terkait Keterampilan","🤹","#B45309","#FEF3C7",[["💨","Kecepatan"],["🔀","Kelincahan"],["🧍","Keseimbangan"],["🤹","Koordinasi"],["🦘","Daya ledak (power)"],["👀","Waktu reaksi"]]),
+    intro:"Komponen ini menunjang ketepatan dan keterampilan gerak, baik saat berolahraga maupun bekerja.",
+    isi:"<ul><li><b>Kecepatan:</b> menempuh jarak dalam waktu sesingkat mungkin.</li><li><b>Kelincahan:</b> mengubah arah tubuh dengan cepat dan terkendali.</li><li><b>Keseimbangan:</b> mempertahankan posisi tubuh saat diam maupun bergerak.</li><li><b>Koordinasi:</b> memadukan beberapa gerak secara serasi.</li><li><b>Daya ledak (power):</b> kekuatan yang dikerahkan dengan cepat, misalnya loncat tegak.</li><li><b>Waktu reaksi:</b> kecepatan merespons rangsangan.</li></ul>",
+    kuis:{ tanya:"Kemampuan mengubah arah tubuh dengan cepat tanpa kehilangan kendali disebut...?", o:["Kelentukan","Kelincahan"], j:1 } },
+  { judul:"Prinsip Latihan dan FITT", img:INFO("Prinsip Latihan dan FITT","📈","#6D28D9","#EDE9FE",[["📈","Overload: beban ditingkatkan"],["🪜","Progresif: bertahap"],["🎯","Spesifik: sesuai tujuan"],["⏪","Reversibility: bisa menurun"],["🗓️","Atur latihan dengan FITT"]]),
+    intro:"Latihan yang tepat bukan yang paling berat, melainkan yang terukur, bertahap, dan teratur.",
+    isi:"<ul><li><b>Overload:</b> beban sedikit di atas kemampuan saat ini.</li><li><b>Progresif:</b> beban ditingkatkan secara bertahap.</li><li><b>Spesifik &amp; individual:</b> sesuai tujuan dan kondisi tiap orang.</li><li><b>Reversibility:</b> kebugaran menurun bila latihan dihentikan.</li></ul><p><b>FITT</b> (acuan umum latihan aerobik): <b>F</b>requency 3–5 kali/minggu • <b>I</b>ntensity 60–80% denyut nadi maksimal • <b>T</b>ime 20–60 menit • <b>T</b>ype sesuai tujuan. Estimasi <b>DNM = 220 − usia</b>.</p>",
+    kuis:{ tanya:"Kebugaran menurun jika latihan lama dihentikan. Ini sesuai prinsip...?", o:["Overload","Reversibility"], j:1 } },
+  { judul:"Sesi Latihan, Tes Kebugaran, dan Pola Hidup Sehat", img:INFO("Sesi Latihan dan Gaya Hidup","🏃","#BE185D","#FCE7F3",[["🔥","Pemanasan 5–10 menit"],["🏃","Latihan inti 20–60 menit"],["🧊","Pendinginan 5–10 menit"],["🥗","Gizi seimbang dan cukup air"],["😴","Tidur cukup 8–10 jam"]]),
+    intro:"Kebugaran dibangun lewat latihan teratur yang aman, diukur lewat tes, dan dijaga dengan pola hidup sehat.",
+    isi:"<p>Sesi latihan terdiri dari <b>pemanasan</b> (gerak dinamis), <b>latihan inti</b>, dan <b>pendinginan</b> (jalan santai dan peregangan).</p><ul><li><b>Tes kebugaran (TKJI usia 16–19):</b> lari 60 m, gantung siku tekuk/angkat tubuh 60 detik, baring duduk 60 detik, loncat tegak, dan lari 1.200 m (putra)/1.000 m (putri).</li><li><b>Pola hidup sehat:</b> gizi seimbang, cukup air putih, tidur 8–10 jam, serta menjauhi rokok, alkohol, dan narkoba.</li></ul><p><b>🛠️ Konteks SMK:</b> pilih latihan yang menunjang jurusanmu, misalnya kekuatan dan daya tahan otot untuk pekerjaan mengangkat, atau kelentukan dan latihan postur untuk pekerjaan duduk lama.</p>",
+    kuis:{ tanya:"Tes lari 1.200 m (putra) atau 1.000 m (putri) pada TKJI mengukur...?", o:["Daya tahan kardiorespirasi","Kelentukan"], j:0 } }
+];
+
+/* --- 3) BERMAIN — 10 permainan, 5 ragam interaktivitas --- */
+const dataBermain = [
+  // (1) JODOH — komponen & contoh aktivitas
+  { t:'jodoh', sub:'Menjodohkan Komponen Kesehatan', ins:'Jodohkan komponen kebugaran dengan contoh aktivitasnya!',
+    pairs:[{n:1,teks:'Daya Tahan Kardiorespirasi'},{n:2,teks:'Kekuatan Otot'},{n:3,teks:'Kelentukan'}],
+    imgs:[{n:1,i:E('🏃'),name:'Jogging 30 menit'},{n:2,i:E('🏋️'),name:'Angkat beban (squat)'},{n:3,i:E('🧘'),name:'Peregangan (sit and reach)'}] },
+  // (2) KLIK
+  { t:'klik', sub:'Memilih Latihan Aerobik', ins:'Pilih aktivitas yang melatih DAYA TAHAN KARDIORESPIRASI!',
+    opsi:[
+      {imgPath:E('🚴'), t:'Bersepeda santai 30 menit', b:true,  msg:'Benar! Aktivitas ritmis berdurasi lama melatih jantung dan paru.'},
+      {imgPath:E('🏋️'), t:'Angkat beban maksimal', b:false, msg:'Bukan ini, angkat beban terutama melatih kekuatan otot.'},
+      {imgPath:E('🧘'), t:'Peregangan statis', b:false, msg:'Bukan ini, peregangan melatih kelentukan.'},
+      {imgPath:E('📱'), t:'Rebahan bermain gawai', b:false, msg:'Bukan ini, kurang gerak tidak melatih kebugaran.'}
+    ] },
+  // (3) URUT
+  { t:'urut', sub:'Mengurutkan Sesi Latihan', ins:'Urutkan tahapan sesi latihan yang benar!',
+    urut:['Pemanasan dinamis','Latihan inti','Pendinginan (jalan santai)','Peregangan statis dan minum air'] },
+  // (4) KUMPUL
+  { t:'kumpul', sub:'Kumpulkan Kebiasaan Sehat', ins:'Ketuk hanya gambar KEBIASAAN SEHAT! Hindari kebiasaan yang merugikan.',
+    benar:[E('💧'),E('🥗'),E('🍎'),E('😴')],
+    salah:[E('🍟'),E('🚬'),E('🥤')] },
+  // (5) SAMBUNG
+  { t:'sambung', sub:'Sambung Aturan FITT', ins:'Pilih lanjutan penjelasan FITT yang benar!',
+    hasil:'FITT = Frequency (3–5 kali/minggu), Intensity (60–80% DNM), Time (20–60 menit), dan Type (jenis latihan sesuai tujuan).',
+    steps:[
+      { prev:'F pada FITT adalah Frequency, yaitu ...', benar:'jumlah latihan per minggu (3–5 kali)', salah:['lamanya latihan tiap sesi','jenis latihan yang dipilih'] },
+      { prev:'I pada FITT adalah Intensity, yaitu ...', benar:'tingkat berat-ringannya latihan (mis. 60–80% DNM)', salah:['jumlah hari istirahat','jumlah teman berlatih'] },
+      { prev:'T pertama adalah Time dan T kedua adalah Type, yaitu ...', benar:'durasi latihan dan jenis latihan', salah:['jarak lari dan jumlah teman','waktu makan dan jenis makanan'] }
+    ] },
+  // (6) JODOH
+  { t:'jodoh', sub:'Menjodohkan Komponen Keterampilan', ins:'Jodohkan komponen kebugaran dengan contoh tesnya!',
+    pairs:[{n:1,teks:'Kecepatan'},{n:2,teks:'Daya Ledak'},{n:3,teks:'Keseimbangan'}],
+    imgs:[{n:1,i:E('💨'),name:'Lari cepat 60 meter'},{n:2,i:E('🦘'),name:'Loncat tegak'},{n:3,i:E('🦩'),name:'Berdiri satu kaki (stork stand)'}] },
+  // (7) KLIK
+  { t:'klik', sub:'Memilih Tes Daya Tahan Otot', ins:'Pilih tes yang mengukur DAYA TAHAN OTOT PERUT!',
+    opsi:[
+      {imgPath:E('🤸'), t:'Baring duduk 60 detik', b:true,  msg:'Benar! Baring duduk (sit-up) mengukur daya tahan otot perut.'},
+      {imgPath:E('🏃'), t:'Lari 1.200 m', b:false, msg:'Bukan ini, lari jarak menengah mengukur daya tahan kardiorespirasi.'},
+      {imgPath:E('🧘'), t:'Sit and reach', b:false, msg:'Bukan ini, tes ini mengukur kelentukan.'},
+      {imgPath:E('🦘'), t:'Loncat tegak', b:false, msg:'Bukan ini, loncat tegak mengukur daya ledak tungkai.'}
+    ] },
+  // (8) URUT
+  { t:'urut', sub:'Mengurutkan Langkah Menentukan Zona Latihan', ins:'Urutkan langkah menentukan zona denyut nadi latihan!',
+    urut:['Tentukan usia, lalu hitung DNM = 220 − usia','Tentukan intensitas latihan, misalnya 60–80% DNM','Hitung batas bawah dan batas atas denyut nadi latihan','Ukur denyut nadi saat latihan dan sesuaikan intensitas'] },
+  // (9) KUMPUL
+  { t:'kumpul', sub:'Kumpulkan Latihan Aerobik', ins:'Ketuk hanya gambar LATIHAN AEROBIK! Hindari yang lain.',
+    benar:[E('🏃'),E('🚴'),E('🏊')],
+    salah:[E('🏋️'),E('🧘'),E('🛋️')] },
+  // (10) SAMBUNG
+  { t:'sambung', sub:'Sambung Alasan Kebugaran di Dunia Kerja', ins:'Pilih alasan yang tepat mengapa kebugaran penting bagi calon tenaga kerja!',
+    hasil:'Pekerja yang bugar tidak cepat lelah, lebih produktif, lebih aman dari cedera, dan terbantu oleh pola hidup sehat.',
+    steps:[
+      { prev:'Pekerja yang bugar cenderung ...', benar:'tidak cepat lelah dan lebih produktif', salah:['lebih mudah sakit','kehilangan konsentrasi'] },
+      { prev:'Tubuh yang prima membantu keselamatan kerja karena ...', benar:'mengurangi risiko cedera akibat kelelahan', salah:['membuat APD tidak perlu dipakai','membuat kerja tanpa istirahat aman'] },
+      { prev:'Agar tetap bugar, pelajar SMK sebaiknya ...', benar:'rutin berolahraga, makan bergizi, dan tidur cukup', salah:['begadang dan jarang bergerak','merokok agar tidak lelah'] }
+    ] }
+];
+
+/* --- 4) BERLATIH — 10 soal, 5 ragam --- */
+const dtLatih = [
+  // (1) PG — stimulus
+  { t:'pg',
+    stimulus:'<b>Bacalah:</b> Dimas, siswa SMK jurusan Teknik Otomotif, setiap hari mengangkat dan memasang komponen mesin yang berat selama berjam-jam di bengkel.',
+    soal:'Komponen kebugaran yang paling dibutuhkan Dimas untuk menunjang pekerjaannya adalah...?',
+    opsi:['Kelincahan','Kekuatan dan daya tahan otot','Waktu reaksi','Keseimbangan','Koordinasi'], j:1,
+    msg:'Pekerjaan mengangkat beban berulang dalam waktu lama paling banyak menuntut kekuatan dan daya tahan otot.' },
+  // (2) BS
+  { t:'bs', soal:'Komposisi tubuh termasuk komponen kebugaran jasmani terkait keterampilan.', j:false, msg:'Pernyataan ini SALAH. Komposisi tubuh termasuk komponen kebugaran terkait KESEHATAN, bersama daya tahan kardiorespirasi, kekuatan otot, daya tahan otot, dan kelentukan.' },
+  // (3) DRAG_WORD
+  { t:'drag_word', soal:'FITT adalah singkatan dari Frequency, <span class="blank-slot" data-id="1">___</span>, Time, dan <span class="blank-slot" data-id="2">___</span>.', w:['Type','Intensity','Tempo'], j:['Intensity','Type'], msg:'FITT = Frequency (frekuensi), Intensity (intensitas), Time (waktu/durasi), dan Type (jenis latihan).' },
+  // (4) PG_KOMPLEKS
+  { t:'pg_kompleks',
+    soal:'Manakah yang termasuk komponen kebugaran jasmani terkait KESEHATAN? (Pilih semua jawaban yang benar)',
+    opsi:['Daya tahan kardiorespirasi','Kelentukan','Kecepatan','Komposisi tubuh','Daya ledak'], j:[0,1,3],
+    msg:'Komponen terkait kesehatan: daya tahan kardiorespirasi, kekuatan otot, daya tahan otot, kelentukan, dan komposisi tubuh. Kecepatan dan daya ledak termasuk komponen terkait keterampilan.' },
+  // (5) JODOH
+  { t:'jodoh', soal:'Jodohkan komponen kebugaran dengan tes yang sesuai!', pairs:[{n:1,t:'Kelentukan'},{n:2,t:'Daya tahan kardiorespirasi'}], imgs:[{n:1,i:E('🧘'),name:'Duduk raih (sit and reach)'},{n:2,i:E('🏃'),name:'Lari jarak menengah (1.000–1.200 m)'}] },
+  // (6) PG hitungan
+  { t:'pg', soal:'Rina berusia 16 tahun. Jika ia berlatih dengan intensitas 70% dari denyut nadi maksimal (DNM = 220 − usia), denyut nadi latihannya sekitar... kali per menit?', opsi:['122','134','143','154','163'], j:2, msg:'DNM = 220 − 16 = 204. Intensitas 70% → 0,7 × 204 ≈ 143 kali per menit.' },
+  // (7) BS
+  { t:'bs', soal:'Pendinginan (cooling down) dilakukan setelah latihan inti untuk menurunkan denyut nadi dan pernapasan secara bertahap ke kondisi normal.', j:true, msg:'Pernyataan ini BENAR. Pendinginan (jalan santai dan peregangan) membantu tubuh pulih dan mengurangi nyeri otot.' },
+  // (8) PG_KOMPLEKS
+  { t:'pg_kompleks', stimulus:'<b>Data latihan:</b> Rani berlatih jogging 3 kali seminggu. Setiap sesi berlangsung 30 menit dengan denyut nadi sekitar 70% DNM.', soal:'Berdasarkan data tersebut, pernyataan manakah yang BENAR? (Pilih semua jawaban yang benar)', opsi:['Frekuensi (F) latihan Rani adalah 3 kali per minggu','Jenis (T) latihan Rani adalah angkat beban','Intensitas (I) latihan Rani sekitar 70% DNM','Waktu (T) latihan Rani adalah 30 menit per sesi','Latihan Rani terutama melatih kelentukan'], j:[0,2,3], msg:'F = 3 kali/minggu, I = 70% DNM, T (time) = 30 menit, dan T (type) = jogging yang melatih daya tahan kardiorespirasi, bukan angkat beban atau kelentukan.' },
+  // (9) DRAG_WORD
+  { t:'drag_word', soal:'Latihan yang dilakukan terus-menerus dalam waktu lama dengan intensitas sedang dan memanfaatkan oksigen disebut latihan <span class="blank-slot" data-id="1">___</span>.', w:['anaerobik','aerobik','isometrik'], j:['aerobik'], msg:'Latihan aerobik memakai oksigen sebagai sumber energi utama, contohnya jogging, bersepeda, dan renang.' },
+  // (10) JODOH
+  { t:'jodoh', soal:'Jodohkan tahap sesi latihan dengan fungsinya!', pairs:[{n:1,t:'Pemanasan'},{n:2,t:'Pendinginan'}], imgs:[{n:1,i:E('🔥'),name:'Menaikkan suhu otot dan mencegah cedera'},{n:2,i:E('🧊'),name:'Menurunkan denyut nadi secara bertahap'}] }
+];
+
+
+/* ##############################################################
+   #  BAGIAN B — MESIN APLIKASI (umumnya tidak perlu diubah)   #
+   ############################################################## */
+
+/* ---- Placeholder gambar otomatis bila aset belum tersedia ---- */
+function imgErr(el){
+  el.onerror=null;
+  const label=(el.alt||'gambar').replace(/[<>&]/g,'').slice(0,20);
+  const svg="<svg xmlns='http://www.w3.org/2000/svg' width='220' height='160'><rect width='100%' height='100%' rx='14' fill='#F1F5F9' stroke='#CBD5E1' stroke-width='3' stroke-dasharray='9'/><text x='50%' y='44%' font-size='44' text-anchor='middle'>🖼️</text><text x='50%' y='74%' font-size='15' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='#64748B'>"+label+"</text></svg>";
+  el.src="data:image/svg+xml;utf8,"+encodeURIComponent(svg);
+}
+/* ---- Terapkan CONFIG ke tampilan ---- */
+function setTxt(id,v){ const e=document.getElementById(id); if(e) e.textContent=v; }
+function setSrc(id,v){ const e=document.getElementById(id); if(e) e.setAttribute('src',v); }
+function applyConfig(){
+  const C=CONFIG;
+  setTxt('cfg-fase',C.fase); setTxt('cfg-judul',C.judul); setTxt('cfg-subjudul',C.subJudul);
+  setSrc('cfg-logo',C.logo); setSrc('cfg-bgjudul',C.bgJudul); setTxt('cfg-judul-menu',C.judul);
+  setTxt('cfg-mapel',C.mapel); setTxt('cfg-unit',C.unit); setTxt('cfg-subunit',C.subUnit); setTxt('cfg-tp',C.tp);
+  setTxt('cfg-nama',C.profil.nama); setTxt('cfg-nama2',C.profil.nama);
+  setTxt('cfg-instansi',C.profil.instansi); setTxt('cfg-jenis',C.profil.jenis); setSrc('cfg-foto',C.profil.foto);
+  document.title=C.judul+' — MPI'; setTxt('tp-menu','🎯 Tujuan: '+C.tp); renderReferensiPage();
+}
+
+/* ---- 1) SCALING PANGGUNG 16:9 ---- */
+const stage = document.getElementById('stage');
+function resizeStage(){
+  const w = window.innerWidth, h = window.innerHeight;
+  const scale = Math.min(w/1280, h/720);
+  stage.style.transform = 'scale(' + scale + ')';
+  stage.style.left = ((w - 1280*scale)/2) + 'px';
+  stage.style.top  = ((h - 720*scale)/2) + 'px';
+}
+window.addEventListener('resize', resizeStage); resizeStage();
+
+/* ---- 2) AUDIO — efek suara & musik latar disintesis dengan Web Audio API (tanpa berkas) ---- */
+let soundOn = true, globalVolume = 1, actx = null, bgmTimer = null, bgI = 0;
+function getCtx(){
+  if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(actx && actx.state==='suspended'){ try{ actx.resume(); }catch(e){} }
+  return actx;
+}
+function tone(freq,t0,dur,type,vol){
+  const c=getCtx(); if(!c) return;
+  try{
+    const o=c.createOscillator(), g=c.createGain(), st=c.currentTime+t0, v=Math.max(vol*globalVolume,0.0002);
+    o.type=type||'sine'; o.frequency.value=freq;
+    g.gain.setValueAtTime(0.0001,st); g.gain.exponentialRampToValueAtTime(v,st+0.012); g.gain.exponentialRampToValueAtTime(0.0001,st+dur);
+    o.connect(g); g.connect(c.destination); o.start(st); o.stop(st+dur+0.03);
+  }catch(e){}
+}
+const SFX={
+  klik:    ()=>tone(660,0,0.06,'square',0.07),
+  benar:   ()=>{ tone(523,0,.12,'triangle',.25); tone(659,.1,.12,'triangle',.25); tone(784,.2,.24,'triangle',.25); },
+  salah:   ()=>{ tone(196,0,.18,'sawtooth',.16); tone(147,.15,.3,'sawtooth',.16); },
+  transisi:()=>{ tone(440,0,.08,'sine',.16); tone(587,.07,.14,'sine',.16); },
+  bintang: ()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,i*.11,.28,'triangle',.22))
+};
+const BG_N=[523,587,659,784,880,784,659,587,523,659,784,1047,880,784,659,587], BG_B=[131,131,175,175,196,196,131,147];
+function bgmStart(){
+  if(bgmTimer || !soundOn || globalVolume===0) return;
+  bgmTimer=setInterval(()=>{ const i=bgI++; tone(BG_N[i%16],0,.24,'sine',.035); if(i%2===0) tone(BG_B[(i/2|0)%8],0,.5,'triangle',.05); },300);
+}
+function bgmStop(){ if(bgmTimer){ clearInterval(bgmTimer); bgmTimer=null; } }
+function play(key){
+  if(!soundOn || globalVolume===0) return;
+  if(key==='bgm'){ bgmStart(); return; }
+  const f=SFX[key]; if(f) f();
+}
+function changeVolume(val){
+  globalVolume = parseFloat(val);
+  const btn = document.getElementById('sound-toggle');
+  if (globalVolume === 0){ soundOn=false; btn.textContent='🔇'; bgmStop(); }
+  else { soundOn=true; btn.textContent = globalVolume<0.5?'🔉':'🔊'; bgmStart(); }
+}
+function toggleSound(){
+  const slider = document.getElementById('volume-slider'); const btn = document.getElementById('sound-toggle');
+  if(soundOn){ soundOn=false; slider.value=0; btn.textContent='🔇'; bgmStop(); }
+  else { soundOn=true; globalVolume = globalVolume===0?1:globalVolume; slider.value=globalVolume; btn.textContent='🔊'; bgmStart(); }
+}
+document.addEventListener('click', function(e){
+  const t = e.target.closest('[data-sfx]'); if(t && t.getAttribute('data-sfx') !== 'no') play('klik');
+});
+
+
+/* ---- EFEK VISUAL ---- */
+function triggerSalah(){ const el=document.getElementById('efek-salah'); if(el){ el.classList.add('nyala'); setTimeout(()=>el.classList.remove('nyala'),50);} }
+function showConfetti(){
+  const container=document.getElementById('stage');
+  const colors=['#2563EB','#22C55E','#16A34A','#1E3A8A','#ffffff'];
+  for(let i=0;i<60;i++){
+    const conf=document.createElement('div'); conf.className='confetti';
+    conf.style.left='50%'; conf.style.top='50%';
+    conf.style.backgroundColor=colors[Math.floor(Math.random()*colors.length)];
+    const angle=Math.random()*Math.PI*2, velocity=100+Math.random()*400;
+    conf.style.setProperty('--tx', (Math.cos(angle)*velocity)+'px');
+    conf.style.setProperty('--ty', (Math.sin(angle)*velocity-200)+'px');
+    if(Math.random()>0.5) conf.style.borderRadius='50%';
+    container.appendChild(conf); setTimeout(()=>conf.remove(),1500);
+  }
+}
+
+/* ---- IDENTITAS ---- */
+let infoMurid = { nama:"Murid Hebat", sekolah:"-" };
+function simpanIdentitas(){
+  const nm=document.getElementById('in-nama').value.trim();
+  const sk=document.getElementById('in-sekolah').value.trim();
+  const pesan=document.getElementById('login-pesan');
+  if(!nm){ pesan.style.display='block'; return; }
+  infoMurid.nama=nm; infoMurid.sekolah=sk||"-";
+  closeModal('modal-login'); play('bgm'); goMenu();
+}
+
+/* ---- UTIL ---- */
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function getOffset(el, parent){ let top=0,left=0; while(el&&el!==parent){ top+=el.offsetTop; left+=el.offsetLeft; el=el.offsetParent; } return {top,left}; }
+function drawLine(el1, el2, containerId){
+  const wrap=document.getElementById(containerId);
+  if(!wrap) return;
+  let svg=wrap.querySelector('.jodoh-svg');
+  if(!svg){
+    svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','jodoh-svg');
+    svg.style.position='absolute'; svg.style.top='0'; svg.style.left='0'; svg.style.width='100%'; svg.style.height='100%'; svg.style.pointerEvents='none'; svg.style.zIndex='0';
+    wrap.appendChild(svg);
+  }
+  const o1=getOffset(el1,wrap), o2=getOffset(el2,wrap);
+  const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.setAttribute('x1', o1.left+el1.offsetWidth); line.setAttribute('y1', o1.top+el1.offsetHeight/2);
+  line.setAttribute('x2', o2.left); line.setAttribute('y2', o2.top+el2.offsetHeight/2);
+  line.setAttribute('stroke','#27AE60'); line.setAttribute('stroke-width','5'); line.setAttribute('stroke-linecap','round'); line.setAttribute('class','jodoh-line');
+  svg.appendChild(line);
+}
+function setProgress(fillId, labelId, cur, total){ document.getElementById(fillId).style.width=(cur/total*100)+'%'; document.getElementById(labelId).textContent=cur+'/'+total; }
+function showFb(id,kind,msg){ const fb=document.getElementById(id); if(!fb) return; fb.className='feedback show '+kind; fb.innerHTML=msg; }
+
+/* ---- ROUTER ---- */
+function showScreen(id){
+  clearKumpul();
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  const aw=document.getElementById('audio-widget'); if(aw) aw.style.display=(id==='scr-judul')?'none':'flex';
+  if(id!=='scr-judul') play('transisi'); resizeStage();
+}
+function goJudul(){ showScreen('scr-judul'); }
+function goMenu(){ showScreen('scr-menu'); }
+
+/* ============================================================
+   BELAJAR — satu frame: gambar kiri, teks kanan
+   ============================================================ */
+const belajar = { step:0 };
+function startBelajar(){ belajar.step=0; showScreen('scr-belajar'); renderBelajar(); }
+function renderBelajar(){
+  const total=MATERI.length;
+  setProgress('belajar-pfill','belajar-plabel', belajar.step+1, total);
+  const m=MATERI[belajar.step];
+  document.getElementById('belajar-sub').textContent=m.judul;
+  document.getElementById('belajar-prev').textContent = belajar.step===0 ? "☰ Menu" : "◀ Sebelumnya";
+  document.getElementById('belajar-next').textContent = belajar.step===total-1 ? "Selesai ✔" : "Selanjutnya ▶";
+  let kuisHTML='';
+  if(m.kuis){
+    kuisHTML=`<div class="belajar-kuis">
+      <p class="bk-tanya">✨ Ayo Tebak! &nbsp; ${m.kuis.tanya}</p>
+      <div class="bk-opsi">
+        <button class="btn btn-kuning" style="padding:10px 20px;font-size:18px;" onclick="cekKuisMini(this, ${m.kuis.j===0})">${m.kuis.o[0]}</button>
+        <button class="btn btn-kuning" style="padding:10px 20px;font-size:18px;" onclick="cekKuisMini(this, ${m.kuis.j===1})">${m.kuis.o[1]}</button>
+      </div></div>`;
+  }
+  document.getElementById('belajar-content').innerHTML = `
+    <div class="belajar-frame">
+      <div class="belajar-img-sisi"><img src="${m.img}" alt="${m.judul}" class="zoomable" title="Klik untuk memperbesar" onclick="bukaZoom(this)" onerror="imgErr(this)"></div>
+      <div class="belajar-teks-sisi">
+        <h2>${m.judul}</h2>
+        <div class="belajar-intro">${m.intro}</div>
+        <div class="belajar-isi">${m.isi}</div>
+        ${kuisHTML}
+      </div>
+    </div>`;
+}
+function cekKuisMini(btn, isBenar){
+  play('klik'); btn.parentNode.querySelectorAll('button').forEach(b=>b.disabled=true);
+  if(isBenar){ btn.style.background='var(--hijau-tua)'; btn.style.color='#fff'; btn.innerHTML+=' ✔️'; play('benar'); showConfetti(); }
+  else { btn.style.background='var(--salah)'; btn.style.color='#fff'; btn.innerHTML+=' ❌'; play('salah'); triggerSalah(); }
+}
+function belajarNext(){ if(belajar.step < MATERI.length-1){ belajar.step++; renderBelajar(); } else startRefleksi(); }
+function belajarPrev(){ if(belajar.step > 0){ belajar.step--; renderBelajar(); } else goMenu(); }
+
+/* ============================================================
+   BERMAIN — 10 permainan (jodoh / klik / urut / kumpul / sambung)
+   ============================================================ */
+let skorBermain=0, main={step:0}, activeGame=null;
+function tambahSkor(val){ skorBermain=Math.max(0,skorBermain+val); document.getElementById('skor-bermain-angka').textContent=skorBermain; }
+function startBermain(){ main.step=0; skorBermain=0; tambahSkor(0); showScreen('scr-bermain'); renderBermain(); }
+function bermainNext(){ if(main.step<dataBermain.length-1){ main.step++; renderBermain(); } else { clearKumpul(); renderSkorBermain(); } }
+function bermainPrev(){
+  clearKumpul();
+  document.querySelector('#scr-bermain .nav-back').textContent="◀ Sebelumnya";
+  document.getElementById('bermain-next').textContent="Selanjutnya ▶";
+  if(main.step>0){ main.step--; renderBermain(); } else goMenu();
+}
+function renderBermain(){
+  clearKumpul();
+  setProgress('bermain-pfill','bermain-plabel', main.step+1, dataBermain.length);
+  document.getElementById('bermain-next').disabled=true;
+  const game=dataBermain[main.step];
+  document.getElementById('bermain-sub').textContent='Permainan '+(main.step+1)+': '+game.sub;
+  if(game.t==='jodoh') initJodoh(game);
+  else if(game.t==='klik') initKlik(game);
+  else if(game.t==='urut') initUrut(game);
+  else if(game.t==='kumpul') initKumpul(game);
+  else if(game.t==='sambung') initSambung(game);
+}
+/* ---- JODOH ---- */
+function initJodoh(game){
+  activeGame={ s:null, c:0, total:game.pairs.length };
+  let kHTML='', rHTML='';
+  game.pairs.forEach(p=>{ kHTML+=`<div class="pair-item" data-side="kiri" data-n="${p.n}" onclick="handleJodoh(this)">${p.teks}</div>`; });
+  shuffle(game.imgs).forEach(p=>{ rHTML+=`<div class="pair-item" data-side="kanan" data-n="${p.n}" onclick="handleJodoh(this)"><img src="${p.i}" class="img-pair" alt="${p.name}" onerror="imgErr(this)"><span>${p.name}</span></div>`; });
+  document.getElementById('bermain-content').innerHTML=`<div class="center-col" style="z-index:10;"><p class="akt-instruksi">${game.ins}</p><div class="jodoh-wrap" id="jw-main"><div class="jodoh-kol">${kHTML}</div><div class="jodoh-kol">${rHTML}</div></div><div class="feedback" id="play-fb"></div></div>`;
+}
+function handleJodoh(el){
+  if(el.classList.contains('locked')) return;
+  if(el.dataset.side==='kiri'){ document.querySelectorAll('#bermain-content [data-side="kiri"]').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); activeGame.s=el; play('klik'); return; }
+  if(!activeGame.s){ showFb('play-fb','no','❌ Pilih kotak di sebelah kiri dahulu.'); return; }
+  if(el.dataset.n===activeGame.s.dataset.n){
+    play('benar'); tambahSkor(10); showConfetti();
+    el.classList.add('locked'); activeGame.s.classList.add('locked'); drawLine(activeGame.s,el,'jw-main');
+    activeGame.s.classList.remove('sel'); activeGame.s=null; activeGame.c++;
+    showFb('play-fb','ok','✅ <b>Cocok! (+10 poin)</b>');
+    if(activeGame.c===activeGame.total){ document.getElementById('bermain-next').disabled=false; showFb('play-fb','ok','🎉 <b>Hebat! Semua berhasil dicocokkan.</b>'); }
+  } else {
+    play('salah'); tambahSkor(-5); triggerSalah(); el.classList.add('salah'); setTimeout(()=>el.classList.remove('salah'),400);
+    showFb('play-fb','no','❌ <b>Belum tepat (-5 poin).</b>');
+  }
+}
+/* ---- KLIK ---- */
+function initKlik(game){
+  const opsi=shuffle(game.opsi);
+  activeGame={ c:0, total:game.opsi.filter(o=>o.b).length };
+  let html='';
+  opsi.forEach((o,i)=> html+=`<div class="obj-card" id="oc-${i}"><img src="${o.imgPath}" class="img-obj" alt="${o.t}" onerror="imgErr(this)"><span>${o.t}</span></div>`);
+  document.getElementById('bermain-content').innerHTML=`<div class="center-col"><p class="akt-instruksi">${game.ins}</p><div class="scene-grid">${html}</div><div class="feedback" id="play-fb"></div></div>`;
+  opsi.forEach((o,i)=>{ const el=document.getElementById('oc-'+i); el.onclick=()=>handleKlik(el,o.b,o.msg); });
+}
+function handleKlik(el,isBenar,msg){
+  if(el.classList.contains('benar')||el.classList.contains('salah')) return;
+  if(isBenar){
+    play('benar'); tambahSkor(20); showConfetti(); el.classList.add('benar'); activeGame.c++;
+    showFb('play-fb','ok',`✅ <b>Tepat! (+20 poin)</b><br>${msg}`);
+    if(activeGame.c===activeGame.total) document.getElementById('bermain-next').disabled=false;
+  } else {
+    play('salah'); tambahSkor(-5); el.classList.add('salah'); triggerSalah();
+    showFb('play-fb','no',`❌ <b>Kurang tepat (-5 poin).</b><br>${msg}`);
+    setTimeout(()=>el.classList.remove('salah'),500);
+  }
+}
+/* ---- URUT ---- */
+function initUrut(game){ activeGame={g:game}; do{ activeGame.now=shuffle(game.urut); }while(activeGame.now.join('|')===game.urut.join('|')); drawUrutUI(); }
+function drawUrutUI(){
+  let items='';
+  activeGame.now.forEach((t,i)=>{
+    items+=`<div class="urut-item"><span class="num">${i+1}</span><span>${t}</span>
+      <button class="btn btn-kuning" onclick="moveUrut(${i},-1)" ${i===0?'disabled':''}>▲</button>
+      <button class="btn btn-kuning" onclick="moveUrut(${i},1)" ${i===activeGame.now.length-1?'disabled':''}>▼</button></div>`;
+  });
+  document.getElementById('bermain-content').innerHTML=`<div class="center-col" style="justify-content:flex-start; overflow-y:auto;"><p class="akt-instruksi" style="margin-bottom:10px;">${activeGame.g.ins}</p><div style="width:100%;">${items}</div><button class="btn btn-biru" style="height:60px;margin-top:10px;font-size:22px" onclick="checkUrut()">Periksa Urutan</button><div class="feedback" id="play-fb"></div></div>`;
+}
+function moveUrut(i,dir){ play('klik'); const j=i+dir; if(j<0||j>=activeGame.now.length) return; [activeGame.now[i],activeGame.now[j]]=[activeGame.now[j],activeGame.now[i]]; drawUrutUI(); }
+function checkUrut(){
+  if(activeGame.now.join('|')===activeGame.g.urut.join('|')){ play('benar'); tambahSkor(20); showConfetti(); showFb('play-fb','ok','✅ <b>Urutan tepat! (+20 poin)</b>'); document.getElementById('bermain-next').disabled=false; }
+  else { play('salah'); tambahSkor(-5); triggerSalah(); showFb('play-fb','no','❌ <b>Belum tepat (-5 poin).</b> Coba lagi!'); }
+}
+/* ---- KUMPUL (ketuk berwaktu) ---- */
+let kumpulTimer=null, kumpulSpawn=null, kumpulCollected=0, kumpulTime=0, activeKumpul={benar:'',salah:[]};
+function clearKumpul(){ if(kumpulTimer){clearInterval(kumpulTimer);kumpulTimer=null;} if(kumpulSpawn){clearInterval(kumpulSpawn);kumpulSpawn=null;} }
+function initKumpul(game){
+  clearKumpul(); kumpulCollected=0; kumpulTime=30; activeKumpul={ benar:game.benar, salah:game.salah||[] };
+  document.getElementById('bermain-content').innerHTML=`
+    <div class="center-col" style="justify-content:flex-start;">
+      <p class="akt-instruksi">${game.ins}</p>
+      <div class="kumpul-hud"><div class="hud-box hud-time">⏱️ <span id="kumpul-time">30</span> dtk</div><div class="hud-box hud-coll">⭐ Terkumpul: <span id="kumpul-coll">0</span></div></div>
+      <div class="kumpul-area" id="kumpul-area"></div>
+      <div class="feedback" id="play-fb"></div>
+    </div>`;
+  kumpulTimer=setInterval(()=>{ kumpulTime--; const t=document.getElementById('kumpul-time'); if(t)t.textContent=kumpulTime; if(kumpulTime<=0) endKumpul(); },1000);
+  kumpulSpawn=setInterval(spawnFlag,650); spawnFlag(); spawnFlag(); spawnFlag();
+}
+function spawnFlag(){
+  const area=document.getElementById('kumpul-area'); if(!area) return;
+  const benar=Math.random()<0.6;
+  const f=document.createElement('div'); f.className='kumpul-flag';
+  const poolB=[].concat(activeKumpul.benar), poolS=activeKumpul.salah.length?activeKumpul.salah:poolB; const pool=benar?poolB:poolS; const img=pool[Math.floor(Math.random()*pool.length)];
+  f.innerHTML=`<img src="${img}" alt="objek" onerror="imgErr(this)">`;
+  const maxX=Math.max(0,area.clientWidth-100), maxY=Math.max(0,area.clientHeight-110);
+  f.style.left=(Math.random()*maxX)+'px'; f.style.top=(Math.random()*maxY)+'px';
+  f.onclick=()=>tapFlag(f,benar); area.appendChild(f);
+  setTimeout(()=>{ if(f.parentNode) f.remove(); },1700);
+}
+function tapFlag(f,benar){
+  if(!f.parentNode) return;
+  if(benar){ play('benar'); kumpulCollected++; tambahSkor(5); const c=document.getElementById('kumpul-coll'); if(c)c.textContent=kumpulCollected; f.remove(); }
+  else { play('salah'); tambahSkor(-3); triggerSalah(); f.style.filter='grayscale(1) brightness(0.7)'; setTimeout(()=>{ if(f.parentNode) f.remove(); },200); }
+}
+function endKumpul(){
+  clearKumpul();
+  const area=document.getElementById('kumpul-area');
+  if(area) area.innerHTML=`<div style="display:flex;height:100%;align-items:center;justify-content:center;flex-direction:column;gap:10px;"><div style="font-size:64px;">🎉</div><div style="font-size:30px;font-weight:900;color:var(--primary-tua);">Waktu Habis!</div></div>`;
+  showConfetti(); play('bintang');
+  showFb('play-fb','ok',`⭐ <b>Kamu mengumpulkan ${kumpulCollected} objek benar!</b> Tekan Selanjutnya ▶`);
+  document.getElementById('bermain-next').disabled=false;
+}
+/* ---- SAMBUNG ---- */
+let sambungStep=0, activeSambung=null;
+function initSambung(game){ sambungStep=0; activeSambung=game; drawSambung(); }
+function drawSambung(){
+  const g=activeSambung;
+  if(sambungStep>=g.steps.length){
+    document.getElementById('bermain-content').innerHTML=`<div class="center-col"><div class="akhir" style="flex:none;"><div style="font-size:60px;">🎯</div><h2 style="font-size:34px;">Lengkap!</h2><div class="sambung-lirik" style="font-size:22px;margin-top:10px;">${g.hasil}</div><p style="font-size:20px;margin-top:14px;">Hebat! Tekan <b>Selanjutnya ▶</b></p></div></div>`;
+    return;
+  }
+  const s=g.steps[sambungStep];
+  let btns=''; shuffle([s.benar,...s.salah]).forEach(o=> btns+=`<button class="sambung-btn" onclick="cekSambung(this, ${o===s.benar})">${o}</button>`);
+  document.getElementById('bermain-content').innerHTML=`<div class="center-col"><p class="akt-instruksi">${g.ins} (${sambungStep+1}/${g.steps.length})</p><div class="sambung-lirik">${s.prev}</div><div class="sambung-opsi">${btns}</div><div class="feedback" id="play-fb"></div></div>`;
+}
+function cekSambung(btn,benar){
+  document.querySelectorAll('.sambung-btn').forEach(b=>b.style.pointerEvents='none');
+  if(benar){
+    btn.classList.add('benar'); play('benar'); tambahSkor(10); showConfetti(); showFb('play-fb','ok','✅ <b>Tepat! (+10 poin)</b>');
+    sambungStep++;
+    setTimeout(()=>{ if(sambungStep>=activeSambung.steps.length) document.getElementById('bermain-next').disabled=false; drawSambung(); },900);
+  } else {
+    btn.classList.add('salah'); play('salah'); tambahSkor(-5); triggerSalah(); showFb('play-fb','no','❌ <b>Belum tepat (-5 poin).</b> Coba lagi!');
+    setTimeout(()=> document.querySelectorAll('.sambung-btn').forEach(b=>{ b.style.pointerEvents='auto'; b.classList.remove('salah'); }),800);
+  }
+}
+function renderSkorBermain(){
+  document.getElementById('bermain-sub').textContent='Selesai';
+  document.getElementById('bermain-next').disabled=true; play('bintang');
+  document.getElementById('bermain-content').innerHTML=`
+    <div class="akhir"><h2>🏆 Permainan Selesai!</h2>
+      <div class="identitas">${infoMurid.nama} • ${infoMurid.sekolah}</div>
+      <p style="font-size:24px;margin-top:20px;">Total Skor Bermain Kamu:</p>
+      <p class="skor-angka">${skorBermain}</p>
+      <div style="display:flex;gap:20px;margin-top:20px">
+        <button class="btn btn-biru" style="height:60px;padding:0 30px;font-size:20px" onclick="startBermain()">🔄 Main Lagi</button>
+        <button class="btn btn-merah" style="height:60px;padding:0 30px;font-size:20px" onclick="goMenu()">☰ Menu Utama</button>
+      </div></div>`;
+}
+
+/* ============================================================
+   BERLATIH — 10 soal (pg / bs / drag_word / pg_kompleks / jodoh)
+   ============================================================ */
+let latih={ step:0, skor:0, state:[] };
+function startBerlatih(){ latih={step:0,skor:0,state:[]}; dtLatih.forEach((_,i)=>latih.state[i]={done:false,attempted:false}); showScreen('scr-berlatih'); renderBerlatih(); }
+function berlatihNext(){ if(latih.step<dtLatih.length){ latih.step++; renderBerlatih(); } }
+function berlatihPrev(){
+  document.querySelector('#scr-berlatih .nav-back').textContent="◀ Sebelumnya";
+  document.getElementById('berlatih-next').textContent="Selanjutnya ▶";
+  if(latih.step>0){ latih.step--; renderBerlatih(); } else goMenu();
+}
+function lockLatih(){ document.querySelectorAll('.opsi, .bs-btn, .opsi-kompleks, .word-btn, .pair-item, #btn-cek').forEach(el=>el.style.pointerEvents='none'); }
+function restoreFeedback(q){ if(latih.state[latih.step].done){ setTimeout(()=>{ showFb('bl-fb','ok',`✅ <b>Sudah dijawab benar!</b><br>${q.msg||''}`); lockLatih(); },50); } }
+function renderBerlatih(){
+  if(latih.step>=dtLatih.length){ renderSkorLatih(); return; }
+  setProgress('berlatih-pfill','berlatih-plabel', latih.step+1, dtLatih.length);
+  document.getElementById('berlatih-next').disabled=!(latih.state[latih.step].done||latih.state[latih.step].attempted);
+  const q=dtLatih[latih.step], c=document.getElementById('berlatih-content');
+  if(q.t==='pg') r_PG(c,q);
+  else if(q.t==='bs') r_BS(c,q);
+  else if(q.t==='pg_kompleks') r_PG_Komp(c,q);
+  else if(q.t==='drag_word') r_Drag(c,q);
+  else if(q.t==='jodoh') r_JodohLatih(c,q);
+  restoreFeedback(q);
+}
+function ulangiLatih(){ play('klik'); renderBerlatih(); }
+function evLatih(benar){
+  const q=dtLatih[latih.step], st=latih.state[latih.step];
+  if(benar){ st.done=true; if(!st.attempted) latih.skor++; play('benar'); showConfetti(); showFb('bl-fb','ok',`✅ <b>Benar!</b><br>${q.msg||''}`); document.getElementById('berlatih-next').disabled=false; lockLatih(); }
+  else { st.attempted=true; document.getElementById('berlatih-next').disabled=false; play('salah'); triggerSalah(); showFb('bl-fb','no',`❌ <b>Kurang tepat.</b><br>${q.msg||''}<div style="margin-top:14px;"><button class="btn btn-kuning" style="height:48px;padding:0 30px;font-size:18px" onclick="ulangiLatih()">🔄 Coba Lagi</button></div>`); lockLatih(); }
+}
+/* Sisi kiri (pertanyaan + gambar/stimulus opsional) untuk tata letak dua sisi */
+function soalKiri(q){
+  const gbr  = q.img      ? `<img src="${q.img}" class="soal-img" alt="Ilustrasi soal" onerror="imgErr(this)">` : '';
+  const stim = q.stimulus ? `<div class="soal-stimulus">${q.stimulus}</div>` : '';
+  return `<div class="soal-kiri"><div class="soal-label">Pertanyaan</div>${stim}<div class="soal-teks">${q.soal}</div>${gbr}</div>`;
+}
+function r_PG(c,q){
+  let opsi='';
+  q.opsi.forEach((o,i)=> opsi+=`<div class="opsi ${latih.state[latih.step].done && i===q.j ? 'benar':''}" onclick="if(!latih.state[latih.step].done){ play('klik'); this.classList.add(${i===q.j}?'benar':'salah'); evLatih(${i===q.j}); }"><span class="bul">${String.fromCharCode(65+i)}</span>${o}</div>`);
+  c.innerHTML=`<div class="soal-split">${soalKiri(q)}<div class="opsi-kanan"><div class="opsi-list">${opsi}</div><div class="feedback" id="bl-fb"></div></div></div>`;
+}
+function r_BS(c,q){
+  c.innerHTML=`<div class="center-col"><div class="soal">${q.soal}</div><div class="bs-grid"><button class="bs-btn bs-benar" onclick="if(!latih.state[latih.step].done){ play('klik'); evLatih(${true===q.j}); }">✔ BENAR</button><button class="bs-btn bs-salah" onclick="if(!latih.state[latih.step].done){ play('klik'); evLatih(${false===q.j}); }">✘ SALAH</button></div><div class="feedback" id="bl-fb"></div></div>`;
+}
+function r_PG_Komp(c,q){
+  latih.temp=[]; let opsi='';
+  q.opsi.forEach((o,i)=> opsi+=`<div class="opsi opsi-kompleks" id="pk-${i}" onclick="toggleKomp(${i})"><span class="bul">${String.fromCharCode(65+i)}</span>${o}</div>`);
+  c.innerHTML=`<div class="soal-split">${soalKiri(q)}<div class="opsi-kanan"><div class="opsi-list">${opsi}</div><button class="btn btn-biru" id="btn-cek" style="height:50px;margin-top:4px;font-size:19px" onclick="cekKomp()">Periksa Jawaban</button><div class="feedback" id="bl-fb"></div></div></div>`;
+}
+function toggleKomp(i){ if(latih.state[latih.step].done) return; const el=document.getElementById(`pk-${i}`); play('klik'); el.classList.toggle('terpilih'); const idx=latih.temp.indexOf(i); if(idx>-1) latih.temp.splice(idx,1); else latih.temp.push(i); }
+function cekKomp(){
+  const q=dtLatih[latih.step];
+  const benar=latih.temp.length===q.j.length && latih.temp.every(v=>q.j.includes(v));
+  if(benar){ document.querySelectorAll('.opsi-kompleks').forEach((el,i)=>{ if(q.j.includes(i)) el.classList.add('benar'); }); }
+  evLatih(benar);
+}
+function r_Drag(c,q){
+  let words=''; q.w.forEach((w,i)=> words+=`<button class="word-btn" id="wb-${i}" onclick="tapWord(this, '${w.replace(/'/g,"\\'")}')">${w}</button>`);
+  c.innerHTML=`<div class="center-col"><div class="kalimat-drag" id="k-drag">${q.soal}</div><div class="word-pool">${words}</div><button class="btn btn-biru" id="btn-cek" style="height:56px;margin-top:20px;font-size:20px" onclick="cekDrag()">Periksa</button><div class="feedback" id="bl-fb"></div></div>`;
+  setTimeout(()=> document.querySelectorAll('#k-drag .blank-slot').forEach(b=>b.addEventListener('click',()=>tapBlank(b))),50);
+}
+function tapWord(btn,w){
+  if(latih.state[latih.step].done) return;
+  const blanks=Array.from(document.querySelectorAll('#k-drag .blank-slot'));
+  const target=blanks.find(b=>!b.classList.contains('terisi'));
+  if(target){ play('klik'); target.textContent=w; target.classList.add('terisi'); btn.classList.add('dipakai'); target.dataset.wb=btn.id; }
+}
+function tapBlank(blank){
+  if(latih.state[latih.step].done || !blank.classList.contains('terisi')) return;
+  play('klik'); const btn=document.getElementById(blank.dataset.wb); if(btn) btn.classList.remove('dipakai');
+  blank.textContent='___'; blank.classList.remove('terisi'); delete blank.dataset.wb;
+}
+function cekDrag(){
+  const q=dtLatih[latih.step];
+  const ans=Array.from(document.querySelectorAll('#k-drag .blank-slot')).map(b=>b.textContent.trim());
+  evLatih(ans.join('|')===q.j.join('|'));
+}
+function r_JodohLatih(c,q){
+  activeGame={ s:null, c:0, t:q.pairs.length };
+  let k='', r='';
+  shuffle(q.pairs).forEach(p=>{ k+=`<div class="pair-item" data-side="kiri" data-n="${p.n}" onclick="latJodohLatih(this)"><span>${p.t}</span></div>`; });
+  shuffle(q.imgs).forEach(p=>{ r+=`<div class="pair-item" data-side="kanan" data-n="${p.n}" onclick="latJodohLatih(this)"><img src="${p.i}" class="img-pair" alt="${p.name}" onerror="imgErr(this)"><span>${p.name}</span></div>`; });
+  c.innerHTML=`<div class="center-col" style="z-index:10;"><div class="soal">${q.soal}</div><div class="jodoh-wrap" id="jw-latih"><div class="jodoh-kol">${k}</div><div class="jodoh-kol">${r}</div></div><div class="feedback" id="bl-fb"></div></div>`;
+}
+function latJodohLatih(el){
+  if(latih.state[latih.step].done || el.classList.contains('locked')) return;
+  if(el.dataset.side==='kiri'){ document.querySelectorAll('#berlatih-content [data-side="kiri"]').forEach(x=>x.classList.remove('sel')); el.classList.add('sel'); activeGame.s=el; play('klik'); return; }
+  if(!activeGame.s) return;
+  if(el.dataset.n===activeGame.s.dataset.n){
+    play('klik'); el.classList.add('locked'); activeGame.s.classList.add('locked','benar'); drawLine(activeGame.s,el,'jw-latih');
+    activeGame.s.classList.remove('sel'); activeGame.s=null; activeGame.c++;
+    if(activeGame.c===activeGame.t) evLatih(true);
+  } else { evLatih(false); }
+}
+function renderSkorLatih(){
+  document.getElementById('berlatih-sub').textContent='Selesai';
+  document.getElementById('berlatih-next').disabled=true;
+  const total=dtLatih.length, persen=Math.round(latih.skor/total*100);
+  const ulang=latih.state.map((x,i)=>x.attempted?i+1:null).filter(Boolean); const remedial=ulang.length?`<p style="font-size:20px;">Perlu kamu tinjau lagi: soal nomor <b>${ulang.join(', ')}</b></p>`:'';
+  let pesan = persen>=80?'🎉 <b>Luar biasa! Pemahamanmu sudah sangat baik.</b>' : persen>=50?'Bagus! Ayo pelajari lagi bagian yang belum tepat.' : 'Tetap semangat! Ulangi materi Belajar lalu kerjakan lagi.';
+  play('bintang');
+  document.getElementById('berlatih-content').innerHTML=`
+    <div class="akhir"><h2>Kerja Bagus, Murid Hebat!</h2>
+      <div class="identitas">${infoMurid.nama} • ${infoMurid.sekolah}</div>
+      <p style="font-size:24px;margin-top:20px;">Jawaban benarmu:</p>
+      <p class="skor-angka">${latih.skor} <span style="font-size:40px;color:var(--tinta)">dari ${total}</span></p>
+      <p style="font-size:26px;font-weight:800;color:var(--primary);margin:0 0 10px;">Skor Akhir: ${persen}</p>
+      <p style="font-size:20px;margin-bottom:10px;">${pesan}</p>${remedial}
+      <div style="display:flex;gap:20px;margin-top:10px">
+        <button class="btn btn-kuning" style="height:60px;padding:0 30px;font-size:20px" onclick="startRefleksi()">📝 Refleksi</button>
+        <button class="btn btn-biru" style="height:60px;padding:0 30px;font-size:20px" onclick="startBerlatih()">🔄 Ulangi Ujian</button>
+        <button class="btn btn-merah" style="height:60px;padding:0 30px;font-size:20px" onclick="goMenu()">☰ Menu Utama</button>
+      </div></div>`;
+}
+
+
+/* ============================================================
+   BEREKSPERIMEN — Lab Maya sederhana
+   ============================================================ */
+const gid=id=>document.getElementById(id);
+const EKS={tab:0};
+function startEksperimen(){ EKS.tab=0; showScreen('scr-eksperimen'); renderEks(); }
+function renderEks(){
+  const tabs=['❤️ Lab 1: Zona Denyut Nadi Latihan','🗓️ Lab 2: Perancang Program FITT'].map((t,i)=>`<button class="btn ${EKS.tab===i?'btn-kuning':'btn-biru'}" style="height:48px;padding:0 22px;font-size:18px" onclick="EKS.tab=${i};renderEks()">${t}</button>`).join('');
+  gid('eksperimen-content').innerHTML=`<div style="display:flex;gap:12px;margin-bottom:12px">${tabs}</div><div id="eks-body" style="flex:1;min-height:0;overflow-y:auto"></div>`;
+  if(EKS.tab===0) labNadi(); else labFitt();
+}
+function opsiSel(id,l,o,fn,def){ return `<label>${l}<select id="${id}" onchange="${fn}()">${o.map((x,i)=>`<option value="${i}" ${i===(def||0)?'selected':''}>${x}</option>`).join('')}</select></label>`; }
+function labNadi(){
+  gid('eks-body').innerHTML=`<div style="display:flex;gap:22px;align-items:stretch">
+    <div class="eks-box" style="flex:1"><p class="eks-teks" style="margin-top:0"><b>Tujuan:</b> menentukan zona denyut nadi latihan (60–80% DNM) dan memeriksa apakah intensitas latihanmu sudah tepat.</p>
+      <label>1. Usia: <b><span id="n-usia-v">16</span> tahun</b><input type="range" id="n-usia" min="14" max="30" value="16" style="width:100%" oninput="hitungNadi()"></label>
+      <label>2. Denyut nadi yang kamu hitung selama 10 detik saat latihan: <b><span id="n-cnt-v">22</span> kali</b><input type="range" id="n-cnt" min="10" max="35" value="22" style="width:100%" oninput="hitungNadi()"></label>
+      <p class="eks-teks" style="background:var(--biru-muda);border-radius:14px;padding:10px 14px"><b>🎯 Tantangan:</b> atur usia 16 tahun, lalu cari hitungan 10 detik yang membuat denyut nadimu berada di dalam zona. Ubah usia: bagaimana zona ikut bergeser?</p></div>
+    <div class="eks-box" style="flex:1;text-align:center"><div style="font-size:15px;font-weight:800;color:var(--primary)">HASIL PERHITUNGAN</div>
+      <div class="eks-hasil" id="n-dnm"></div><div id="n-gauge"></div><p class="eks-teks" id="n-msg"></p></div></div>`;
+  hitungNadi();
+}
+function hitungNadi(){
+  const u=+gid('n-usia').value, c=+gid('n-cnt').value; gid('n-usia-v').textContent=u; gid('n-cnt-v').textContent=c;
+  const dnm=220-u, lo=Math.round(dnm*.6), hi=Math.round(dnm*.8), nd=c*6, pct=Math.min(100,nd/dnm*100);
+  gid('n-dnm').textContent='DNM = '+dnm+' /menit';
+  gid('n-gauge').innerHTML=`<div style="position:relative;height:36px;border-radius:99px;background:#E2E8F0;overflow:hidden;margin:12px 0 4px"><div style="position:absolute;left:60%;width:20%;top:0;bottom:0;background:#86EFAC"></div><div style="position:absolute;left:${pct}%;top:0;bottom:0;width:7px;background:#1E3A8A;transform:translateX(-3px);transition:left .2s"></div></div>
+    <div style="position:relative;height:22px;font-size:14px;font-weight:800;color:var(--primary-tua)"><span style="position:absolute;left:0">0</span><span style="position:absolute;left:60%;transform:translateX(-50%)">60%: ${lo}</span><span style="position:absolute;left:80%;transform:translateX(-50%)">80%: ${hi}</span><span style="position:absolute;right:0">DNM</span></div>`;
+  let s;
+  if(nd<lo) s='⬇️ Di <b>bawah</b> zona: intensitas masih ringan. Tingkatkan secara bertahap (prinsip overload dan progresif).';
+  else if(nd>hi) s='⬆️ Di <b>atas</b> zona: intensitas terlalu berat. Kurangi tempo agar aman dan tidak cepat lelah.';
+  else s='✅ Di <b>dalam</b> zona latihan: intensitas sudah tepat untuk meningkatkan daya tahan kardiorespirasi.';
+  gid('n-msg').innerHTML=`Denyut nadi latihanmu: ${c} × 6 = <b>${nd} kali/menit</b>.<br>Zona latihan: <b>${lo}–${hi}</b> kali/menit.<br>${s}<br><small>Catatan: 220 − usia hanyalah estimasi. Nilai sebenarnya dapat berbeda antarindividu.</small>`;
+}
+function labFitt(){
+  gid('eks-body').innerHTML=`<div style="display:flex;gap:22px;align-items:stretch">
+    <div class="eks-box" style="flex:1"><p class="eks-teks" style="margin-top:0"><b>Tujuan:</b> merancang program mingguan dengan FITT dan melihat apakah sudah memenuhi anjuran aktivitas fisik remaja.</p>
+      ${opsiSel('f-jenis','Type (jenis latihan)',['Aerobik (jogging, bersepeda, renang)','Kekuatan otot (beban tubuh atau alat)','Kelentukan (peregangan)'],'hitungFitt',0)}
+      <label>Frequency: <b><span id="f-frek-v">3</span> kali/minggu</b><input type="range" id="f-frek" min="1" max="7" value="3" style="width:100%" oninput="hitungFitt()"></label>
+      <label>Time: <b><span id="f-dur-v">30</span> menit/sesi</b><input type="range" id="f-dur" min="10" max="90" step="5" value="30" style="width:100%" oninput="hitungFitt()"></label>
+      ${opsiSel('f-int','Intensity (intensitas)',['Ringan','Sedang','Berat'],'hitungFitt',1)}</div>
+    <div class="eks-box" style="flex:1"><div style="font-size:15px;font-weight:800;color:var(--primary);text-align:center">EVALUASI PROGRAM</div>
+      <div class="eks-hasil" id="f-total" style="text-align:center"></div><div id="f-bar"></div><div class="eks-teks" id="f-msg"></div>
+      <p class="eks-teks" style="background:var(--biru-muda);border-radius:14px;padding:10px 14px"><b>🎯 Tantangan:</b> rancang program yang memenuhi anjuran FITT dan targetnya. Lalu jelaskan bagaimana kamu menaikkan beban pada minggu berikutnya secara progresif.</p></div></div>`;
+  hitungFitt();
+}
+function hitungFitt(){
+  const j=+gid('f-jenis').value, f=+gid('f-frek').value, d=+gid('f-dur').value, i=+gid('f-int').value;
+  gid('f-frek-v').textContent=f; gid('f-dur-v').textContent=d;
+  const tot=f*d, ef=i===0?0:tot, pct=Math.min(100,ef/420*100);
+  gid('f-total').textContent=tot+' menit/minggu';
+  gid('f-bar').innerHTML=`<div class="bar-row"><div class="bar" style="width:${Math.max(pct*0.8,1)}%"></div><span>${ef} / 420</span></div><div style="font-size:14px;font-weight:700;margin-bottom:6px">Menit aktivitas sedang–berat dibanding target ±420 menit/minggu (60 menit/hari)</div>`;
+  const m=[];
+  m.push(f<3?'⚠️ <b>F</b>: kurang dari 3 kali/minggu, peningkatan kebugaran belum optimal.':f<=5?'✅ <b>F</b>: frekuensi ideal (3–5 kali/minggu).':'⚠️ <b>F</b>: lebih dari 5 kali/minggu, sisipkan hari istirahat agar tubuh pulih.');
+  m.push(i===0?'⚠️ <b>I</b>: intensitas ringan cocok untuk pemula, naikkan bertahap (overload).':i===1?'✅ <b>I</b>: intensitas sedang (±60–70% DNM) baik untuk membangun dasar kebugaran.':'✅ <b>I</b>: intensitas berat (±70–80% DNM), pastikan pemanasan cukup dan tubuh sudah terbiasa.');
+  m.push(d<20?'⚠️ <b>T</b>: durasi di bawah 20 menit, tambahkan secara bertahap.':d<=60?'✅ <b>T</b>: durasi 20–60 menit sudah tepat.':'⚠️ <b>T</b>: lebih dari 60 menit, awasi kelelahan dan cukupi cairan.');
+  m.push(['🫀 <b>Type</b>: melatih daya tahan kardiorespirasi.','💪 <b>Type</b>: melatih kekuatan dan daya tahan otot (idealnya ≥ 2 hari/minggu).','🤸 <b>Type</b>: melatih kelentukan; lakukan setelah pemanasan atau pendinginan.'][j]);
+  m.push(ef>=420?'🏆 Sudah mencapai target ±420 menit/minggu (rata-rata 60 menit/hari).':'ℹ️ Anjuran WHO untuk usia 5–17 tahun: rata-rata 60 menit/hari aktivitas sedang–berat, ditambah penguatan otot dan tulang minimal 3 hari/minggu. Kombinasikan beberapa jenis latihan.');
+  gid('f-msg').innerHTML=m.join('<br>');
+}
+
+/* ============================================================
+   BEREFLEKSI
+   ============================================================ */
+const REF={t:['','',''],p:-1};
+function startRefleksi(){ showScreen('scr-refleksi'); renderRefleksi(); }
+function renderRefleksi(){
+  const q=['1. Hal baru apa yang kamu pelajari tentang kebugaran jasmani?','2. Komponen kebugaran mana yang paling perlu kamu tingkatkan untuk jurusanmu, dan bagaimana rencana latihannya (gunakan FITT)?','3. Kebiasaan sehat apa yang akan kamu terapkan minggu ini?'];
+  const lv=['Belum paham','Sedikit paham','Paham','Sangat paham'];
+  gid('refleksi-content').innerHTML=`<div style="flex:1;overflow-y:auto"><div class="eks-box">
+    ${q.map((x,i)=>`<label>${x}<textarea rows="2" oninput="REF.t[${i}]=this.value">${REF.t[i]}</textarea></label>`).join('')}
+    <label>4. Seberapa paham kamu dengan materi ini?</label><div class="rate">${lv.map((x,i)=>`<button class="btn ${REF.p===i?'btn-kuning':'btn-biru'}" style="padding:10px 20px;font-size:18px" onclick="REF.p=${i};renderRefleksi()">${x}</button>`).join('')}</div>
+    <button class="btn btn-kuning" style="height:54px;padding:0 30px;font-size:20px" onclick="ringkasRefleksi()">💾 Simpan &amp; Lihat Ringkasan</button>
+    <pre id="rf-out" class="eks-teks" style="white-space:pre-wrap;font-family:inherit;margin:12px 0 0"></pre></div></div>`;
+}
+function ringkasRefleksi(){
+  const lv=['Belum paham','Sedikit paham','Paham','Sangat paham'];
+  const sl=latih.state.length?latih.skor+' dari '+dtLatih.length+' soal':'belum dikerjakan';
+  const t=`REFLEKSI BELAJAR — ${CONFIG.judul}\nNama: ${infoMurid.nama} (${infoMurid.sekolah})\nSkor Bermain: ${skorBermain} | Berlatih: ${sl}\nTingkat pemahaman: ${REF.p<0?'-':lv[REF.p]}\nHal baru: ${REF.t[0]||'-'}\nKesulitan dan rencana: ${REF.t[1]||'-'}\nTindakan nyata: ${REF.t[2]||'-'}`;
+  gid('rf-out').textContent=t+'\n\n✅ Refleksi tersimpan. Tangkap layar atau salin untuk dikumpulkan kepada gurumu.';
+  try{ navigator.clipboard.writeText(t); }catch(e){}
+  play('bintang');
+}
+function goReferensi(){ showScreen('scr-referensi'); }
+function renderReferensiPage(){
+  const g=id=>document.getElementById(id), C=CONFIG;
+  g('ref-materi').innerHTML=C.referensi.map((x,i)=>`<div class="ref-item"><div class="ref-no">${i+1}</div><div>${x.r}<span class="ref-ket">${x.k}</span></div></div>`).join('');
+  g('ref-aset').innerHTML=C.aset.map(a=>`<p class="ref-p">${a}</p>`).join('');
+  g('ref-ai-list').innerHTML=C.ketAI.map(a=>`<p class="ref-p">${a}</p>`).join('');
+  g('ref-count').textContent=(C.referensi.length+C.aset.length)+' SUMBER';
+}
+/* ---- ZOOM GAMBAR MATERI ---- */
+function bukaZoom(el){ gid('lb-img').src=el.src; gid('lb-cap').textContent=el.alt||''; gid('lightbox').classList.add('show'); gid('lb-back').focus(); }
+function tutupZoom(){ gid('lightbox').classList.remove('show'); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') tutupZoom(); });
+
+/* ---- MODAL ---- */
+function openModal(id){ document.getElementById(id).classList.add('show'); play('transisi'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); play('klik'); }
+document.querySelectorAll('.modal-bg').forEach(m=>{ m.addEventListener('click', e=>{ if(e.target===m) closeModal(m.id); }); });
+
+
+/* ---- AKSESIBILITAS ---- */
+document.querySelectorAll('.icon-btn').forEach(b=>b.setAttribute('aria-label',b.title||'tombol'));
+const SEL='.zoomable,.menu-card,.opsi,.pair-item,.obj-card,.sambung-btn,.blank-slot,.word-btn';
+function aksesibel(){ document.querySelectorAll(SEL).forEach(e=>{ if(!e.hasAttribute('tabindex')){ e.setAttribute('tabindex','0'); e.setAttribute('role','button'); } }); }
+new MutationObserver(aksesibel).observe(document.getElementById('stage'),{childList:true,subtree:true});
+document.addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches(SEL)){ e.preventDefault(); e.target.click(); } });
+/* ---- INISIALISASI ---- */
+applyConfig();
+</script>
+</body>
+</html>
